@@ -11,4 +11,5 @@
 - **Long renders.** Final Cycles takes run for hours. Start `python pipeline.py render ...` with Bash `run_in_background` and keep working; you are notified when it exits. Never render a sequence through MCP.
 - **Looking at results.** The Read tool displays PNGs. Read look-dev stills, contact sheets (`renders/<shot>/*-sheet.png`) and frames decoded from the delivered films.
 - **Windows shell.** In Git Bash, heredocs can collapse `\\` to `\`, so write multi-line Python helpers with the Write tool. Pass Windows Python forward-slash paths (`cygpath -m`), not `/c/...`.
+- **macOS sandbox and the GPU.** Claude Code's sandbox hides the Metal GPU, so Cycles falls back to CPU. Run `still`, `preview`, `render` and `check` outside the sandbox, and check that `doctor` reports METAL.
 - **Blender executable.** `$BLENDER`, otherwise the default install path (`pipeline.py doctor` shows which one is used).

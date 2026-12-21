@@ -98,7 +98,8 @@ def label_data(spec, path, anchors, res, frames, fps, levels=None, lead=10, layo
     (x from the left, y from the top), one per frame from `lead` frames before the item starts to its end;
     'from' is the first of those frames. Frames are 1-based, as in Blender. 'shot_ink' is the spec's ink per shot
     ([frame, 'dark' | 'light'], or None). 'layout' carries the label pass's placement hints: 'tags_left_from' (the
-    frame from which tags and timescales sit top left, or None) plus `layout`, the label pass's own overrides
+    frame from which tags and timescales sit top left, or None), 'captions_right_from' when the spec sets it,
+    plus `layout`, the label pass's own overrides
     (e.g. {'time_prefix': ''})."""
     def track(anchor):
         a = np.asarray(anchors[anchor], float)
@@ -125,7 +126,9 @@ def label_data(spec, path, anchors, res, frames, fps, levels=None, lead=10, layo
         'tags': [{'start': a, 'end': b, 'text': t, 'level': lv} for (a, b, t), lv in zip(tags, levels)],
         'times': [dict(zip(('start', 'end', 'text'), t)) for t in spec.get('times', [])],
         'pointers': [], 'links': [], 'shot_ink': [list(s) for s in spec.get('shot_ink', [])] or None,
-        'layout': {'tags_left_from': spec.get('tags_left_from'), **(layout or {})},
+        'layout': {'tags_left_from': spec.get('tags_left_from'),
+                   **({'captions_right_from': spec['captions_right_from']} if spec.get('captions_right_from') else {}),
+                   **(layout or {})},
     }
     for f0, f1, anchor, body, offset in spec.get('pointers', []):
         first, xy = positions(anchor, f0, f1)

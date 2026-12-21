@@ -1,0 +1,61 @@
+{
+  "_about": "How this project's films are made; read by pipeline.py. Paths are relative to this folder, except 'delivery' (relative to the repo root). Set 'take' to the take you deliver; tune 'crf' and 'posters' before delivering.",
+  "shots": {
+    "mirfp670nano3": {
+      "title": "miRFP670nano3: biliverdin in its pocket",
+      "brief": "brief.md",
+      "record": "record.md",
+      "script": "mirfp670nano3.py",
+      "blend": "mirfp670nano3.blend",
+      "fps": 24,
+      "count": 192,
+      "loop": false,
+      "render": "1-192",
+      "take": "take-01",
+      "overlay": {
+        "blend": "mirfp670nano3-labels.blend",
+        "take": "labels-01"
+      },
+      "delivery": "delivery/mirfp670nano3",
+      "outputs": [
+        {
+          "name": "mirfp670nano3",
+          "overlay": true
+        },
+        {
+          "name": "mirfp670nano3-clean"
+        }
+      ],
+      "crf": [
+        16,
+        24
+      ],
+      "posters": {
+        "mirfp670nano3-poster.png": 168
+      }
+    },
+    "mirfp670nano3-gif": {
+      "title": "miRFP670nano3: GIF label pass (text twice the film size)",
+      "brief": "brief.md",
+      "record": "record.md",
+      "script": "mirfp670nano3.py",
+      "blend": "mirfp670nano3.blend",
+      "fps": 24,
+      "count": 192,
+      "loop": false,
+      "render": "1-192",
+      "take": "take-01",
+      "overlay": {
+        "blend": "mirfp670nano3-labels-gif.blend",
+        "take": "labels-01"
+      },
+      "delivery": "delivery/mirfp670nano3-gif",
+      "outputs": [],
+      "crf": [
+        16,
+        24
+      ],
+      "posters": {}
+    }
+  }
+}

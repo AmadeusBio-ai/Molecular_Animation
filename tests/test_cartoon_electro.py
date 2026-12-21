@@ -189,6 +189,9 @@ def test_label_data_projects_like_the_label_pass():
     d = TL.label_data({**spec, 'shot_ink': [(1, 'dark')], 'tags_left_from': 5}, path, {'centre': np.zeros(3), 'side': np.zeros(3)},
                       res, frames, 24, levels=['experimental'], layout={'time_prefix': ''})
     assert d['shot_ink'] == [[1, 'dark']] and d['layout'] == {'tags_left_from': 5, 'time_prefix': ''}
+    d = TL.label_data({**spec, 'captions_right_from': 3}, path, {'centre': np.zeros(3), 'side': np.zeros(3)},
+                      res, frames, 24, levels=['experimental'])
+    assert d['layout'] == {'tags_left_from': None, 'captions_right_from': 3}
 
 
 def test_pi_systems_are_planar():

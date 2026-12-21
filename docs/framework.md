@@ -152,7 +152,7 @@ The van der Waals envelope (`groups.envelope`) stands for the outer edge of the 
 | `look` | `attr_material`, `flat_material`, `glow_material`, `ghost_material`, `gradient_world`, `bloom` | Materials, the studio backdrop (the camera sees a gradient, objects see the ambient), bloom |
 | | `ribbon_material(alpha)`, `skin_material(opacity, edge, rgb)`, `fluorescence_material(rgb, strength)` | Satin cartoons from the `col` attribute (opacity from an attribute with `alpha`, e.g. low-confidence predictions; `attr_material` takes it too); a translucent skin that is denser at its silhouette and does not glow; a skin that emits, only for a real fluorophore |
 | `rig` | `bake_camera(cam, aim, path, aperture_ratio)`, `bake_location`, `bake_track` | Camera with tracking and proportional depth of field; controllers along keyed points or per-frame tracks (a clock, a moving target) |
-| `labels` | `label_pass(scene_name, prefix, spec, path, anchors, res, frames, fps, blend_path)` | The label scene: captions, evidence tags, timescales, pointers with leader lines, links between two anchors (solid or dashed, optional mid text: editorial guides, hypotheses), ink and halo switching per shot |
+| `labels` | `label_pass(scene_name, prefix, spec, path, anchors, res, frames, fps, blend_path)` | The label scene: captions, evidence tags, timescales, pointers with leader lines, links between two anchors (solid or dashed, optional mid text: editorial guides, hypotheses), ink and halo switching per shot; `tags_left_from` / `captions_right_from` move tags to the top left or captions to the bottom right from a frame on |
 
 ### The controller pattern
 

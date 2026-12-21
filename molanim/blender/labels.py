@@ -8,7 +8,7 @@ The spec is a dict (all frames 1-based, positions in pixels from the top-left):
     halo       {'dark': rgb, 'light': rgb}           soft halo behind ink of the same key
     shot_ink   [(frame, 'dark'|'light'), ...]         which ink from which frame: follow the picture's brightness
     header     (start, end, text) or None             e.g. the occasion, top left
-    captions   [(start, end, title, subtitle), ...]   one per beat, bottom left
+    captions   [(start, end, title, subtitle), ...]   one per beat, bottom left (or right: captions_right_from)
     tags       [(start, end, text), ...]              evidence level of what is on screen, top right
     times      [(start, end, text), ...]              timescale label under the tags
     pointers   [(start, end, anchor, text, (dx, dy) or None), ...]
@@ -18,6 +18,8 @@ The spec is a dict (all frames 1-based, positions in pixels from the top-left):
                a line between two anchors (names, or fixed (x, y) pixel points), trimmed at both ends,
                solid or with n dashes, with optional text at its middle: editorial guides and hypotheses
     tags_left_from  frame from which tags and timescale move to the top left (or None)
+    captions_right_from  frame from which captions sit bottom right, right-aligned (or None): for shots whose
+               subject sits bottom left
 """
 import math
 
@@ -122,10 +124,13 @@ def label_pass(scene_name, prefix, spec, path, anchors, res, frames, fps, blend_
     if spec.get('header'):
         f0, f1, body = spec['header']
         text('Header', body, x0, L['header'][0], L['header'][1], ink_material(f0, f1), spacing=L['tracking'])
+    right_from = spec.get('captions_right_from')
     for k, (f0, f1, title, sub) in enumerate(spec.get('captions', [])):
         m = ink_material(f0, f1)
-        text(f'Title_{k}', title, x0, res[1] - L['title'][0], L['title'][1], m)
-        text(f'Sub_{k}', sub, x0, res[1] - L['subtitle'][0], L['subtitle'][1], m)
+        right = right_from is not None and f0 >= right_from
+        x, align = (x1, 'RIGHT') if right else (x0, 'LEFT')
+        text(f'Title_{k}', title, x, res[1] - L['title'][0], L['title'][1], m, align=align)
+        text(f'Sub_{k}', sub, x, res[1] - L['subtitle'][0], L['subtitle'][1], m, align=align)
     for k, (f0, f1, body) in enumerate(spec.get('tags', [])):
         left = left_from is not None and f0 >= left_from
         text(f'Tag_{k}', body, x0 if left else x1, L['tag'][0], L['tag'][1], ink_material(f0, f1),
