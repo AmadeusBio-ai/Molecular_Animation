@@ -2,7 +2,7 @@
 #SBATCH --job-name=molanim-render
 #SBATCH --partition=gpuq
 #SBATCH --gres=gpu:P100:1
-#SBATCH --array=1-22%4
+#SBATCH --array=1-22%8
 #SBATCH --time=04:00:00
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=24G
