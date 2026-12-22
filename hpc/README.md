@@ -43,7 +43,7 @@ Set new numbers for `take` and `overlay.take` in the shot's `shots.json`, then:
 
     sbatch hpc/3_render.sbatch
 
-This is an array of 22 tasks, 40 frames each, on at most 4 GPUs at once. Each task renders its frames and their labels,
+This is an array of 22 tasks, 40 frames each, on at most 8 GPUs at once. Each task renders its frames and their labels,
 and the last one to finish makes the films in `delivery/<shot>/`. For another shot, put `SHOT=<name>` in front; if it is
 not 852 frames long, also change `--array` to one task per 40 frames.
 
