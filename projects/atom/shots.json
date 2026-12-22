@@ -2,16 +2,16 @@
   "_about": "How this project's films are made; read by pipeline.py. Paths are relative to this folder, except 'delivery' (relative to the repo root). Set 'take' to the take you deliver; tune 'crf' and 'posters' before delivering.",
   "shots": {
     "atom": {
-      "title": "ATOM biosensor turn-on",
+      "title": "Building a TEM-1 switch",
       "brief": "brief.md",
       "record": "record.md",
       "script": "atom.py",
       "blend": "atom.blend",
       "fps": 24,
-      "count": 624,
+      "count": 768,
       "loop": false,
-      "render": "1-624",
-      "take": "take-02",
+      "render": "1-768",
+      "take": "take-01",
       "overlay": {
         "blend": "atom-labels.blend",
         "take": "labels-01"
@@ -31,7 +31,7 @@
         24
       ],
       "posters": {
-        "atom-poster.png": 600,
+        "atom-poster.png": 700,
         "atom-poster-dark.png": 60
       }
     }

@@ -1,46 +1,96 @@
-"""The science of the y-ATOM_RAS shot, in pure numpy (tests/test_atom.py).
+"""The science of the ATOM T1 construction shot, in pure numpy (tests/test_atom.py).
 
-An ATOM biosensor is a circularly permuted monobody inserted into a surface loop of a fluorescent protein
-(Sekhon et al. 2023, Nat Methods 20:1920; protocol: Sekhon, Ha & Loh 2025, Bio-protocol e5239). y-ATOM_RAS uses
-the monobody permuted at its MB2 loop, inserted into the FP2 loop (beta8-beta9) of a yellow Clover variant.
+The film builds one molecule on screen: the monobody **Mb27** (7JW7 chain B) is cut at G71, its original
+termini are joined by an 18-residue linker, and the permuted cassette is dropped into **TEM-1**
+beta-lactamase (1BTL) at Ambler 197 -- the ATOM design rule of Guo et al., as realised in the requester's
+Boltz-2 model of the T1 construct. **MLKL** (7JW7 chain A) then binds the monobody's epitope, and a
+beta-lactam (the 1FQG `PNM` ligand, de-benzylated) is cut open at S70.
 
-This module does three things, each measurable:
+Everything drawn is deposited coordinates. The model supplies only *placement*:
 
-1. `receptor_facts`  checks the design claims the film rests on against the deposited coordinates: that the
-   permutation sites lie away from the ligand interface, and that the monobody's N-to-C distance implies the
-   18-residue linker the protocol prescribes.
-2. `place_receptor`  puts the permuted monobody outside the barrel's insertion loop, with its binding face
-   pointing away from the barrel, at a chosen clearance. The ligand rides on the same transform, so the
-   ligand-receptor geometry stays exactly as deposited. The chimera's own geometry is illustrative: no
-   structure of an ATOM sensor exists.
-3. `strain_field`  the dark state. The sensor is drawn deformed along the softest collective modes of its own
-   elastic network, concentrated at the junction between the domains, which is where the paper's model puts the
-   disorder. The amplitude is editorial; the shape is not arbitrary, and `max_bond_strain` reports what the
-   deformation does to covalent geometry.
+1. `cassette_map`   finds, by sequence, where Mb27's two permuted halves and the GS linker sit in the model,
+   and checks the design: the cut motif, the 18-residue linker, the single-glycine junctions at 197.
+2. `tem_map`        maps 1BTL's Ambler numbering onto the model's TEM-1 residues, skipping the two junction
+   glycines, so the catalytic tetrad can be found in both.
+3. `fit`            Kabsch transforms: 7JW7's Mb27 onto the model's cassette (which carries MLKL's crystal
+   coordinates across unchanged, so the interface on screen is the deposited one), 1BTL onto the model's
+   TEM-1, and 1FQG onto 1BTL (the ligand's pose only; 1FQG's host is the E166N mutant and is not used).
+4. `intact_lactam`  reconstructs the **before** state. 1FQG is the acyl-enzyme: C7-N4 is already open at
+   2.27 A and C7 sits 1.38 A from S70's OG. Re-forming C7-N4 and lifting the core off S70 is a position-based
+   constraint solve on the deposited core, and is tagged illustrative.
+5. `linker_arc`, `cut_offsets`, `approach_track`  the drawn parts: a loose arc for the cp linker (the model's
+   own linker path carries pLDDT 47, i.e. no confidence), the schematic opening at the cut, and MLKL's
+   approach.
 """
 import numpy as np
 
-# Structures.
-BARREL_PDB, BARREL_CHAIN = '1EMA', 'A'          # GFP: a generic beta-barrel stand-in for the paper's YFP
-COMPLEX_PDB = '5E95'                            # Mb(NS1) monobody bound to H-Ras
-RECEPTOR_CHAIN, LIGAND_CHAIN = 'B', 'A'
-CHROMOPHORE = 'CRO'                             # 1EMA residue 66: the matured chromophore
-NUCLEOTIDE = ('GDP', 'MG')                      # H-Ras keeps the nucleotide it was crystallised with
+# --- structures
+MB_PDB, MB_CHAIN = '7JW7', 'B'                  # Mb27 monobody, 2.63 A
+MLKL_CHAIN = 'A'                                # MLKL pseudokinase domain, 191-470, same entry
+TEM_PDB, TEM_CHAIN = '1BTL', 'A'                # TEM-1 beta-lactamase, wild type, 1.8 A
+ACYL_PDB, ACYL_CHAIN = '1FQG', 'A'              # TEM-1 E166N acyl-enzyme: the ligand's pose only
+SUBSTRATE = 'PNM'                               # benzylpenicillin, open-ring, covalent on S70
+MODEL_PDB = 'sources/models/s1_apo_tem1_a197_cpmb27_g71_guo_model_0.pdb'   # Boltz-2, apo T1 construct
 
-# The design, from the papers.
-CUT_SITES = {'MB1': (40, 41), 'MB2': (64, 65)}  # circular-permutation sites; y-ATOM_RAS uses MB2
-CUT_SITE = 'MB2'
-FP_LOOPS = {'FP1': (153, 159), 'FP2': (171, 175), 'FP3': (208, 219)}   # 1EMA numbering of the three FP loops
-FP_LOOP = 'FP2'                                 # y-ATOM_RAS inserts here (beta8-beta9)
+# --- the design (brief.md; every number here is re-measured at build)
+MB_RANGE = (10, 98)                             # 7JW7 locates 10-98; 1-9 are unlocated, 1-5 a leader
+CUT_AFTER = 70                                  # cut between P70 and G71: the motif S69-P70-G71-V72
+CUT_MOTIF = 'SPGV'
+ALT_CUT_AFTER = 46                              # the other motif, T45-G46-G47-N48: rejected, it is too close
+ALT_CUT_MOTIF = 'TGGN'
+EPITOPE = {'BC': (32, 34, 36, 37, 39), 'DE': (55, 56, 57), 'FG': (81, 83, 84, 85, 86, 87)}
 LINKER_RULE_A_PER_RES = 1.5                     # protocol: linker residues = N-to-C distance / 1.5 A
-MB_LINKER_RESIDUES = 18                         # the linker the protocol uses for monobodies
-IFACE_CUTOFF = 4.5                              # A, heavy-atom contact defining the binding interface
+CP_LINKER_RESIDUES = 18
+INSERTION_RESIDUE = 197                         # Ambler: E197 is deleted, one glycine on each side
+CATALYTIC = {'S70': 70, 'K73': 73, 'S130': 130, 'E166': 166}
+NUCLEOPHILE = 70
+IFACE_CUTOFF = 4.5                              # A, heavy-atom contact defining an interface
+
+# The de-benzylated core: the fused beta-lactam + thiazolidine of PNM, with its benzyl side chain removed.
+BENZYL = ('N14', 'C15', 'O16', 'C17', 'C18', 'C19', 'C20', 'C21', 'C22', 'C23')
+LACTAM_BOND = ('C7', 'N4')                      # the bond that is open in 1FQG and cut in the film
+LACTAM_BOND_A = 1.40                            # the intact amide C-N length
+MICHAELIS_LIFT_A = 3.2                          # C7 to S70 OG before attack: close, not bonded
+
+AA3 = {'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C', 'GLN': 'Q', 'GLU': 'E', 'GLY': 'G',
+       'HIS': 'H', 'ILE': 'I', 'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P', 'SER': 'S',
+       'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V'}
 
 
-def interface_residues(receptor, ligand, cutoff=IFACE_CUTOFF):
-    """Residue numbers of `receptor` with any atom within `cutoff` of `ligand` (both atom tables)."""
-    d = np.linalg.norm(receptor['xyz'][:, None] - ligand['xyz'][None], axis=2).min(1)
-    return sorted({int(r) for r in receptor['resi'][d < cutoff]})
+# ----------------------------------------------------------------------------- reading a predicted model
+
+def read_pdb(path, hydrogens=False):
+    """A PDB file as an atom table (the columns `molanim.structure` uses, plus `bfactor`).
+
+    `molanim.structure` reads mmCIF; the requester's Boltz-2 model is a plain PDB, so this is the project's
+    own reader. Boltz writes the per-residue pLDDT in the B-factor column, which `model_confidence` reads.
+    """
+    cols = {k: [] for k in ('chain', 'resi', 'resn', 'name', 'alt', 'element', 'occupancy', 'model', 'bfactor')}
+    xyz = []
+    with open(path) as fh:
+        for line in fh:
+            if not line.startswith(('ATOM  ', 'HETATM')):
+                continue
+            element = (line[76:78].strip() or line[12:16].strip()[:1]).upper()
+            if not hydrogens and element in ('H', 'D'):
+                continue
+            cols['chain'].append(line[21])
+            cols['resi'].append(int(line[22:26]))
+            cols['resn'].append(line[17:20].strip())
+            cols['name'].append(line[12:16].strip())
+            cols['alt'].append(line[16].strip() or '.')
+            cols['element'].append(element)
+            cols['occupancy'].append(float(line[54:60] or 1.0))
+            cols['model'].append(1)
+            cols['bfactor'].append(float(line[60:66] or 0.0))
+            xyz.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+    table = {k: np.array(v) for k, v in cols.items()}
+    table['resi'] = table['resi'].astype(int)
+    table['model'] = table['model'].astype(int)
+    for k in ('occupancy', 'bfactor'):
+        table[k] = table[k].astype(float)
+    table['xyz'] = np.asarray(xyz, float).reshape(-1, 3)
+    return table
 
 
 def ca_map(table):
@@ -49,37 +99,135 @@ def ca_map(table):
     return {int(r): x for r, x in zip(table['resi'][m], table['xyz'][m])}
 
 
-def receptor_facts(receptor, ligand):
-    """The design claims, measured: where the permutation sites sit relative to the binding interface, and the
-    linker length the monobody's N-to-C distance implies."""
-    ca = ca_map(receptor)
-    iface = interface_residues(receptor, ligand)
-    icen = np.mean([ca[r] for r in iface if r in ca], axis=0)
-    dmin = np.linalg.norm(receptor['xyz'][:, None] - ligand['xyz'][None], axis=2).min(1)
-    sites = {}
-    for name, (a, b) in CUT_SITES.items():
-        at = np.isin(receptor['resi'], [a, b])
-        sites[name] = {
-            'cut_between': [a, b],
-            'ca_ca_A': round(float(np.linalg.norm(ca[a] - ca[b])), 2),
-            'closest_atom_to_ligand_A': round(float(dmin[at].min()), 1),
-            'ca_to_interface_centroid_A': round(float(np.linalg.norm(ca[a] - icen)), 1),
-        }
-    first, last = min(ca), max(ca)
-    nc = float(np.linalg.norm(ca[first] - ca[last]))
+def sequence(table):
+    """(residue numbers, one-letter sequence) of one chain, in residue order, from its CA atoms."""
+    m = table['name'] == 'CA'
+    resi, resn = table['resi'][m], table['resn'][m]
+    order = np.argsort(resi)
+    return [int(r) for r in resi[order]], ''.join(AA3.get(str(n), 'X') for n in resn[order])
+
+
+def model_confidence(table, residues):
+    """Mean pLDDT (Boltz writes it per residue in the B-factor column) over `residues`."""
+    m = table['name'] == 'CA'
+    per_res = {int(r): float(b) for r, b in zip(table['resi'][m], table['bfactor'][m])}
+    vals = [per_res[r] for r in residues if r in per_res]
+    return round(float(np.mean(vals)), 1) if vals else float('nan')
+
+
+# ----------------------------------------------------------------------------- the design, read off the model
+
+def cassette_map(model, monobody, cut_after=CUT_AFTER, mb_range=MB_RANGE):
+    """Where the permuted monobody sits in the chimera model, found by sequence, not by assumption.
+
+    The cassette is `cut_after`+1..C-terminus, then the cp linker, then the native N-terminus..`cut_after`.
+    Returns a report with the two halves' model spans, the implied linker span, the full cassette span, and
+    `pairs`: [(monobody residue, model residue), ...] for every residue the two share, for the Kabsch fit.
+    """
+    mres, mseq = sequence(model)
+    bres, bseq = sequence(monobody)
+    lo, hi = mb_range
+    i_lo, i_hi, i_cut = bres.index(lo), bres.index(hi), bres.index(cut_after)
+    head, tail = bseq[i_cut + 1:i_hi + 1], bseq[i_lo:i_cut + 1]        # after the cut, then before it
+    i_head, i_tail = mseq.find(head), mseq.find(tail)
+    if i_head < 0 or i_tail < 0 or i_tail <= i_head:
+        raise ValueError('the permuted monobody was not found in the model sequence')
+    pairs = ([(bres[i_cut + 1 + k], mres[i_head + k]) for k in range(len(head))]
+             + [(bres[i_lo + k], mres[i_tail + k]) for k in range(len(tail))])
+    linker = (mres[i_head + len(head)], mres[i_tail] - 1)
     return {
-        'interface_residues': iface,
-        'permutation_sites': sites,
-        'used_site': CUT_SITE,
-        'termini': [first, last],
-        'n_to_c_A': round(nc, 1),
-        'linker_residues_by_rule': round(nc / LINKER_RULE_A_PER_RES, 1),
-        'linker_residues_used_by_protocol': MB_LINKER_RESIDUES,
+        'head_residues': [cut_after + 1, hi], 'head_model': [mres[i_head], mres[i_head + len(head) - 1]],
+        'tail_residues': [lo, cut_after], 'tail_model': [mres[i_tail], mres[i_tail + len(tail) - 1]],
+        'between_model': list(linker), 'between_length': linker[1] - linker[0] + 1,
+        'between_sequence': mseq[i_head + len(head):i_tail],
+        'cassette_model': [mres[i_head], mres[i_tail + len(tail) - 1]],
+        'cassette_length': mres[i_tail + len(tail) - 1] - mres[i_head] + 1,
+        'pairs': pairs,
     }
 
 
+def tem_map(model, host, cassette_model):
+    """{Ambler residue of `host` (1BTL): model residue}.
+
+    The model keeps the host's order but renumbers from 1 and inserts the cassette plus one glycine on each
+    side of it, so the two are matched by walking in order and stepping over the junction glycines. Ambler
+    numbering omits 239 and 253, which is why this cannot be an arithmetic offset.
+    """
+    mres, _ = sequence(model)
+    hres, _ = sequence(host)
+    lo, hi = cassette_model
+    before = [r for r in mres if r < lo]
+    after = [r for r in mres if r > hi]
+    n_before = len(before)
+    if len(hres) < n_before:
+        raise ValueError('the model holds fewer host residues before the cassette than the host has')
+    out = {r: before[k] for k, r in enumerate(hres[:n_before])}
+    # Guo's rule deletes the insertion residue and puts a glycine on each side: `before` ends on the first
+    # junction glycine (it takes the deleted residue's slot) and `after` starts on the second.
+    out.update({r: after[k + 1] for k, r in enumerate(hres[n_before:]) if k + 1 < len(after)})
+    return out
+
+
+def motif_at(table, cut_after, flank=2):
+    """The `flank`x2 residues straddling the cut, as one-letter codes: the sequence motif the design names."""
+    res, seq = sequence(table)
+    i = res.index(cut_after)
+    return seq[i - flank + 1:i + flank + 1]
+
+
+def residue_min_distance(table, resi, other_xyz):
+    """Closest heavy-atom approach (A) of one residue of `table` to `other_xyz`."""
+    sel = table['xyz'][table['resi'] == resi]
+    if not len(sel):
+        raise ValueError(f'residue {resi} is not in this table')
+    return float(np.linalg.norm(sel[:, None] - np.asarray(other_xyz, float)[None], axis=2).min())
+
+
+def interface_residues(table, other_xyz, cutoff=IFACE_CUTOFF):
+    """Residue numbers of `table` with any heavy atom within `cutoff` of `other_xyz`."""
+    d = np.linalg.norm(table['xyz'][:, None] - np.asarray(other_xyz, float)[None], axis=2).min(1)
+    return sorted({int(r) for r in table['resi'][d < cutoff]})
+
+
+def design_facts(monobody, mlkl_xyz):
+    """The design claims the film rests on, measured on 7JW7: the two cut motifs, how far each cut site lies
+    from MLKL, the epitope, and the linker length the native N-to-C distance implies."""
+    ca = ca_map(monobody)
+    lo, hi = MB_RANGE
+    nc = float(np.linalg.norm(ca[lo] - ca[hi]))
+    sites = {}
+    for name, after, motif in (('G71', CUT_AFTER, CUT_MOTIF), ('G47', ALT_CUT_AFTER, ALT_CUT_MOTIF)):
+        sites[name] = {'cut_after': after, 'motif': motif_at(monobody, after), 'motif_expected': motif,
+                       'new_terminus': after + 1,
+                       'to_mlkl_A': round(residue_min_distance(monobody, after + 1, mlkl_xyz), 1),
+                       'ca_ca_A': round(float(np.linalg.norm(ca[after] - ca[after + 1])), 2)}
+    epitope = sum((list(v) for v in EPITOPE.values()), [])
+    return {
+        'cut_sites': sites, 'used_site': 'G71',
+        'epitope_declared': epitope,
+        'epitope_measured': interface_residues(monobody, mlkl_xyz),
+        'termini': [lo, hi], 'n_to_c_A': round(nc, 1),
+        'linker_residues_by_rule': round(nc / LINKER_RULE_A_PER_RES, 1),
+        'linker_residues_used': CP_LINKER_RESIDUES,
+    }
+
+
+# ----------------------------------------------------------------------------- fitting
+
+def fit(src_xyz, dst_xyz):
+    """A 4x4 transform taking `src_xyz` onto `dst_xyz` (matched point for point), and the RMSD it achieves."""
+    from molanim.structure import kabsch
+    src, dst = np.asarray(src_xyz, float), np.asarray(dst_xyz, float)
+    R, t = kabsch(src, dst)
+    T = np.eye(4)
+    T[:3, :3], T[:3, 3] = R, t
+    return T, round(float(np.sqrt(((src @ R.T + t - dst) ** 2).sum(1).mean())), 2)
+
+
 def _unit(v):
-    return np.asarray(v, float) / np.linalg.norm(v)
+    v = np.asarray(v, float)
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-12 else np.array([0.0, 0.0, 1.0])
 
 
 def _rotation_between(a, b):
@@ -89,7 +237,6 @@ def _rotation_between(a, b):
     if np.linalg.norm(v) < 1e-9:
         if c > 0:
             return np.eye(3)
-        # Antiparallel: a half turn about any axis perpendicular to a.
         other = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
         k = _unit(np.cross(a, other))
         return 2 * np.outer(k, k) - np.eye(3)
@@ -105,124 +252,19 @@ def _axis_rotation(axis, angle):
     return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
 
 
-def _clearing_offset(P0, barrel, loop, out, clearance, lo, hi):
-    """The smallest offset d in [lo, hi] along `out` at which no point of `P0 + loop + out*d` lies within
-    `clearance` of `barrel`, or None. Exact: a pair forbids d only while |Q - out*d| < clearance, where
-    Q = barrel - P0 - loop, and that is the interval along +- sqrt(clearance^2 - perp^2) about along = Q . out.
-    One pass over the pairs, instead of a distance matrix per trial offset."""
-    Q = barrel[None, :, :] - (P0 + loop)[:, None, :]
-    along = Q @ out
-    perp2 = (Q * Q).sum(2) - along * along
-    hit = perp2 < clearance * clearance
-    if not hit.any():
-        return lo
-    s = np.sqrt(np.maximum(clearance * clearance - perp2[hit], 0.0))
-    a, b = along[hit] - s, along[hit] + s                      # forbidden intervals
-    order = np.argsort(a)
-    a, b = a[order], b[order]
-    d = lo
-    for start, end in zip(a, b):
-        if start > d:
-            break                                              # a gap before this interval: d is free
-        d = max(d, end)
-        if d > hi:
-            return None
-    return d if d <= hi else None
+# ----------------------------------------------------------------------------- the substrate's before state
 
-
-def place_receptor(barrel_xyz, loop_xyz, receptor_xyz, termini_xyz, iface_xyz, clearance=3.6,
-                   spins=36, reach=(2.0, 40.0)):
-    """A 4x4 transform placing the permuted receptor outside the barrel's insertion loop.
-
-    The receptor's new termini face the loop (so the two junction linkers are short), its binding face points
-    away from the barrel (so the ligand docks in open space), and no receptor atom comes closer than
-    `clearance` A to the barrel. Among the spins about the outward axis that satisfy this, the one whose
-    termini end up closest to the loop wins, which keeps the modelled linkers as short as the clash allows.
-
-    Returns (T, report). Illustrative: no ATOM sensor structure exists.
-    """
-    barrel_xyz, receptor_xyz = np.asarray(barrel_xyz, float), np.asarray(receptor_xyz, float)
-    centre, loop = barrel_xyz.mean(0), np.asarray(loop_xyz, float).mean(0)
-    out = _unit(loop - centre)                                 # outward, through the insertion loop
-    rc, term = receptor_xyz.mean(0), np.asarray(termini_xyz, float).mean(0)
-    R0 = _rotation_between(term - rc, -out)                    # termini point back at the barrel
-
-    best = None
-    for spin in np.linspace(0, 2 * np.pi, spins, endpoint=False):
-        R = _axis_rotation(out, spin) @ R0
-        P0 = (receptor_xyz - rc) @ R.T
-        iface_dir = _unit(((np.asarray(iface_xyz, float).mean(0) - rc) @ R.T))
-        if iface_dir @ out < 0.2:                              # binding face must look away from the barrel
-            continue
-        d = _clearing_offset(P0, barrel_xyz, loop, out, clearance, *reach)
-        if d is None:
-            continue
-        P = P0 + loop + out * d
-        gap = float(np.linalg.norm(P[:, None] - barrel_xyz[None], axis=2).min())
-        span = float(np.linalg.norm((term - rc) @ R.T + out * d))   # new termini to the loop they join
-        if best is None or span < best[0]:
-            best = (span, R, loop + out * d - R @ rc, gap, float(np.degrees(spin)), float(iface_dir @ out))
-
-    if best is None:
-        raise RuntimeError('no placement of the receptor clears the barrel')
-    span, R, t, gap, spin, facing = best
-    T = np.eye(4)
-    T[:3, :3], T[:3, 3] = R, t
-    return T, {'clearance_A': round(gap, 2), 'termini_to_loop_A': round(span, 1), 'spin_deg': round(spin, 1),
-               'interface_faces_outward': round(facing, 2), 'outward_axis': [round(float(x), 3) for x in out]}
-
-
-def junction_envelope(nodes_xyz, junction_xyz, length=18.0, floor=0.08):
-    """Weight per network node: 1 at the junction between the domains, falling off over `length` A, never below
-    `floor`. The dark state's deformation is strongest where the paper's model puts the disorder."""
-    d = np.linalg.norm(np.asarray(nodes_xyz, float)[:, None] - np.asarray(junction_xyz, float)[None], axis=2).min(1)
-    return floor + (1 - floor) * np.exp(-(d / length) ** 2)
-
-
-def strain_modes(eigvals, eigvecs, weight, n_modes=8):
-    """Coefficients over the softest modes for the dark state: a mode counts for how soft it is and for how much
-    of its motion lands at the junction. Returns the (n_modes,) coefficients, largest first in softness order."""
-    vec = np.asarray(eigvecs, float)[:, :, :n_modes]
-    lam = np.asarray(eigvals, float)[:n_modes]
-    per_node = (vec ** 2).sum(1)                                # (nodes, modes)
-    local = (per_node * np.asarray(weight, float)[:, None]).sum(0) / np.maximum(per_node.sum(0), 1e-12)
-    # A numerically zero eigenvalue is a rigid-body mode the network did not separate (a collinear chain keeps
-    # one): it deforms nothing, so it gets no weight.
-    good = lam > max(1e-9, 1e-6 * float(np.max(lam)))
-    c = np.where(good, local / np.sqrt(np.where(good, lam, 1.0)), 0.0)
-    norm = float(np.linalg.norm(c))
-    return c / norm if norm > 1e-12 else c
-
-
-def strain_field(node_shapes, coeffs, weight, atom_shapes_fn, target_rmsd, subset):
-    """Per-atom displacement of the dark state, scaled so that `subset` (a mask, e.g. the receptor) moves by
-    `target_rmsd` A RMS. `atom_shapes_fn` spreads node displacements onto atoms (dynamics.atom_shapes), so the
-    atoms between two nodes interpolate and bonds keep their lengths to first order."""
-    disp_nodes = (np.asarray(node_shapes, float) * np.asarray(coeffs, float)).sum(2) * np.asarray(weight, float)[:, None]
-    disp = atom_shapes_fn(disp_nodes)
-    rms = float(np.sqrt((disp[subset] ** 2).sum(1).mean()))
-    return disp * (target_rmsd / rms if rms > 1e-9 else 0.0)
-
-
-def relax_strain(folded, strained, edges, iterations=150, rate=0.9):
-    """Pull `strained` back onto the covalent geometry of `folded` while leaving its overall shape.
-
-    Normal modes keep bond lengths only to first order, so a deformation several times larger than a thermal
-    one stretches bonds visibly. This is the same position-based projection `molanim.morph` uses between two
-    experimental endpoints, but with one target: every 1-2 and 1-3 distance returns to its folded value. A
-    local constraint cannot undo a global bend, so the domains stay where the modes put them.
-    """
-    from molanim.structure import angle_pairs
-    folded = np.asarray(folded, float)
-    pairs = np.vstack([np.asarray(edges, int).reshape(-1, 2), angle_pairs(edges, len(folded))]).astype(int)
+def project_distances(xyz, pairs, targets, iterations=400, rate=0.9):
+    """Move `xyz` until every pair in `pairs` is at its target distance, sharing each correction between the
+    two atoms. The position-based projection `molanim.morph` uses, with explicit targets."""
+    x = np.asarray(xyz, float).copy()
+    pairs = np.asarray(pairs, int).reshape(-1, 2)
     if not len(pairs):
-        return np.asarray(strained, float).copy()
-    i, j = pairs[:, 0], pairs[:, 1]
-    target = np.linalg.norm(folded[i] - folded[j], axis=1)
-    x = np.asarray(strained, float).copy()
+        return x
+    i, j, target = pairs[:, 0], pairs[:, 1], np.asarray(targets, float)
     for _ in range(iterations):
         d = x[j] - x[i]
-        length = np.linalg.norm(d, axis=1) + 1e-9
+        length = np.linalg.norm(d, axis=1) + 1e-12
         corr = d * ((length - target) / length / 2.0)[:, None]
         acc, cnt = np.zeros_like(x), np.zeros(len(x))
         np.add.at(acc, i, corr)
@@ -233,31 +275,86 @@ def relax_strain(folded, strained, edges, iterations=150, rate=0.9):
     return x
 
 
+def relax_strain(folded, strained, edges, iterations=150, rate=0.9):
+    """Pull `strained` back onto the covalent geometry of `folded` (every 1-2 and 1-3 distance) while leaving
+    its overall shape: a local constraint cannot undo a global bend."""
+    from molanim.structure import angle_pairs
+    folded = np.asarray(folded, float)
+    pairs = np.vstack([np.asarray(edges, int).reshape(-1, 2), angle_pairs(edges, len(folded))]).astype(int)
+    if not len(pairs):
+        return np.asarray(strained, float).copy()
+    target = np.linalg.norm(folded[pairs[:, 0]] - folded[pairs[:, 1]], axis=1)
+    return project_distances(strained, pairs, target, iterations=iterations, rate=rate)
+
+
 def max_bond_strain(xyz, disp, edges):
-    """Worst change in a bond length (A) caused by `disp`: what the illustrative deformation costs covalent
-    geometry."""
+    """Worst change in a bond length (A) caused by `disp`."""
+    edges = np.asarray(edges, int).reshape(-1, 2)
     if not len(edges):
         return 0.0
-    edges = np.asarray(edges, int)
     a = np.linalg.norm(xyz[edges[:, 0]] - xyz[edges[:, 1]], axis=1)
     P = np.asarray(xyz, float) + np.asarray(disp, float)
     b = np.linalg.norm(P[edges[:, 0]] - P[edges[:, 1]], axis=1)
     return float(np.abs(b - a).max())
 
 
-def linker_path(start, end, away_from, samples=24, bulge=0.45):
-    """Control points for a modelled linker: an arc from `start` to `end` that bows away from `away_from` (the
-    body it must not cut through). The real linker's path is unknown; this is a drawn connection, labelled so.
+def intact_lactam(names, xyz, edges, nucleophile_xyz, bond=LACTAM_BOND, length=LACTAM_BOND_A,
+                  lift=MICHAELIS_LIFT_A, priority=8):
+    """The substrate **before** cleavage, reconstructed from the deposited **after** state.
 
-    Returns (points (samples, 3), s (samples,)), with s running 0 to 1 along the arc, for attributes that
-    follow the two ends (so the linker moves with the domains it joins).
+    1FQG holds the acyl-enzyme: the beta-lactam C7-N4 is already open (2.27 A) and C7 is covalently joined to
+    S70's OG (1.38 A). Re-forming the ring is a position-based solve on the deposited core -- every 1-2 and
+    1-3 distance keeps its measured value, except C7-N4, which is driven to `length`, so the strain is shared
+    around the ring rather than put into one dihedral. The core is then translated along OG->C7 until C7 sits
+    `lift` A from OG: close, and no longer bonded.
+
+    Returns (intact coordinates, report). Illustrative: this is a reconstruction, not a Michaelis complex.
+    """
+    from molanim.structure import angle_pairs
+    names = np.asarray(names)
+    xyz = np.asarray(xyz, float)
+    edges = np.asarray(edges, int).reshape(-1, 2)
+    i_c, i_n = int(np.nonzero(names == bond[0])[0][0]), int(np.nonzero(names == bond[1])[0][0])
+    pairs = np.vstack([edges, angle_pairs(edges, len(xyz))]).astype(int)
+    target = np.linalg.norm(xyz[pairs[:, 0]] - xyz[pairs[:, 1]], axis=1)
+    hit = ((pairs[:, 0] == i_c) & (pairs[:, 1] == i_n)) | ((pairs[:, 0] == i_n) & (pairs[:, 1] == i_c))
+    pairs, target = pairs[~hit], target[~hit]      # the open bond keeps no deposited target: it is the change
+    other = len(pairs)
+    # The ring closes against every other 1-2 and 1-3 distance at once. Repeating the bond `priority` times
+    # gives it that much more of each pass, so the reconstruction reaches the amide length instead of
+    # settling short, and the rest of the strain is still shared around the ring rather than put in one place.
+    pairs = np.vstack([pairs] + [[[i_c, i_n]]] * priority)
+    target = np.concatenate([target, np.full(priority, float(length))])
+    closed = project_distances(xyz, pairs, target)
+    og = np.asarray(nucleophile_xyz, float)
+    out = _unit(closed[i_c] - og)
+    closed = closed + out * (lift - float(np.linalg.norm(closed[i_c] - og)))
+    kept = np.linalg.norm(closed[pairs[:other][:, 0]] - closed[pairs[:other][:, 1]], axis=1)
+    return closed, {
+        'ring_bond_before_A': round(float(np.linalg.norm(xyz[i_c] - xyz[i_n])), 2),
+        'ring_bond_after_A': round(float(np.linalg.norm(closed[i_c] - closed[i_n])), 2),
+        'ring_bond_target_A': length,
+        'nucleophile_before_A': round(float(np.linalg.norm(xyz[i_c] - og)), 2),
+        'nucleophile_after_A': round(float(np.linalg.norm(closed[i_c] - og)), 2),
+        'other_distances_max_change_A': round(float(np.abs(kept - target[:other]).max()), 3),
+        'atoms': int(len(xyz)),
+    }
+
+
+# ----------------------------------------------------------------------------- the drawn parts
+
+def linker_arc(start, end, away_from, samples=28, bulge=0.22):
+    """Control points for the cp linker: an arc from `start` to `end` bowing away from `away_from`.
+
+    The model's own linker path carries a mean pLDDT of 47, i.e. no confidence, so the film draws a loose
+    connection rather than that path. Returns (points (samples, 3), s (samples,)) with s from 0 to 1.
     """
     start, end = np.asarray(start, float), np.asarray(end, float)
     mid = 0.5 * (start + end)
-    out = mid - np.asarray(away_from, float)
     span = float(np.linalg.norm(end - start))
     chord = (end - start) / max(span, 1e-9)
-    out = out - chord * (out @ chord)                       # bow sideways, not along the chord
+    out = mid - np.asarray(away_from, float)
+    out = out - chord * (out @ chord)
     n = np.linalg.norm(out)
     out = out / n if n > 1e-9 else np.array([0.0, 0.0, 1.0])
     s = np.linspace(0.0, 1.0, samples)
@@ -265,10 +362,51 @@ def linker_path(start, end, away_from, samples=24, bulge=0.45):
     return arc + out[None] * (bulge * span * np.sin(np.pi * s))[:, None], s
 
 
+def contour_length(points):
+    """Length along a polyline (A). For the cp linker: contour / 1.5 A per residue is the number of residues
+    the drawn arc would need, which must not exceed the 18 the design uses."""
+    return float(np.linalg.norm(np.diff(np.asarray(points, float), axis=0), axis=1).sum())
+
+
+def cut_offsets(resi, xyz, cut_after, centre, amplitude=7.0, decay=9.0, outward=0.35):
+    """Per-atom displacement that opens the chain at the cut: the two new ends draw apart along the chain and
+    lift away from `centre`, with a Gaussian falloff of `decay` residues, so the fold itself is not disturbed.
+
+    Schematic. No protein cuts itself: this beat depicts a change of DNA sequence, drawn as a move.
+    """
+    resi = np.asarray(resi)
+    xyz = np.asarray(xyz, float)
+    before = resi <= cut_after
+    w = np.exp(-((resi.astype(float) - (cut_after + 0.5)) / decay) ** 2)
+    along = _unit(xyz[~before].mean(0) - xyz[before].mean(0)) if (~before).any() and before.any() else np.zeros(3)
+    out = _unit(xyz.mean(0) - np.asarray(centre, float)) if np.linalg.norm(xyz.mean(0) - centre) > 1e-6 else np.zeros(3)
+    direction = _unit(along + outward * out) if np.linalg.norm(along) > 1e-9 else out
+    sign = np.where(before, -0.5, 0.5)[:, None]
+    return sign * direction[None] * (amplitude * w)[:, None]
+
+
 def approach_track(start, end, frames, hold_from):
-    """The ligand's rigid approach: it drifts in from `start` to `end` and is docked from `hold_from` on.
-    Smootherstep, so it neither starts nor stops abruptly."""
+    """A rigid approach: from `start` to `end`, docked from frame `hold_from` on. Smootherstep, so it neither
+    starts nor stops abruptly. Returns (track (frames, 3), progress (frames,))."""
     f = np.arange(1, frames + 1, dtype=float)
     u = np.clip((f - 1) / max(hold_from - 1, 1e-9), 0, 1)
     u = u * u * u * (u * (6 * u - 15) + 10)
     return np.asarray(start, float)[None] * (1 - u)[:, None] + np.asarray(end, float)[None] * u[:, None], u
+
+
+def disorder_envelope(frames, gain, settle_from, settled):
+    """Per-frame multiplier on the epitope loops' extra thermal amplitude: `gain` through frame `settle_from`
+    (1-based), easing (smoothstep) to 0 at `settled` and staying there. The loops quieten because the target
+    holds them; they are never frozen -- the base amplitude of the whole fold stays."""
+    f = np.arange(1, frames + 1, dtype=float)
+    u = np.clip((f - settle_from) / max(settled - settle_from, 1), 0.0, 1.0)
+    return gain * (1.0 - u * u * (3 - 2 * u))
+
+
+def loop_weights(resi, residues, falloff=2.0):
+    """Per-atom weight: 1 on the named residues, easing to 0 over `falloff` residues on each side, so the extra
+    loop motion joins the rest of the fold smoothly instead of stepping at the loop's edge."""
+    resi = np.asarray(resi).astype(float)
+    want = np.asarray(sorted(residues), float)
+    d = np.abs(resi[:, None] - want[None]).min(1)
+    return np.clip(1.0 - d / max(falloff, 1e-9), 0.0, 1.0) ** 2

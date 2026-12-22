@@ -4,8 +4,9 @@
 
 > Cast: **Mb27 + MLKL + TEM-1**. Payoff: **substrate cleaved at the active site**.
 > Scope: **build, then bind, then cleave** — one film, roughly 30–35 s. Honesty: the cut and the
-> insertion are **labelled illustrative**, animated as moves with an on-screen tag saying they are a
-> design schematic, not a physical event.
+> insertion are **illustrative** — a design schematic, not a physical event. Every beat's evidence
+> level is recorded in `record.md` and in the shot script, and **not** shown on screen (see
+> "On-screen labelling" below).
 
 ## Interpretation
 
@@ -49,9 +50,22 @@
   | 20–26 s | MLKL drifts into frame and binds the epitope; the chimera holds still | binding pose experimental (7JW7); approach from measured diffusion rates |
   | 26–32 s | the camera pushes into the active site; a β-lactam reaches S70 and its ring is cut open | catalytic residues experimental (1BTL); the substrate and the cleavage **illustrative** |
 
+- **On-screen labelling.** The labelled version carries **a one-line caption per beat, the two
+  timescale labels, and five pointers** — and nothing else. There is no header and there are **no
+  evidence tags**: the director decided on 2026-12-22 that the tags crowded the frame, and that the
+  evidence levels belong in `record.md` and in the shot script's header, where they are stated in
+  full. This is a departure from `AGENTS.md`, which asks for the evidence level on screen when a film
+  is labelled; the trade is recorded here and repeated in `record.md` so no reader of either document
+  is left thinking the film labels its own evidence. The captions, in order: *Mb27 — active MLKL
+  monobody* · *Cut the monobody for circular permutation* · *Join the old ends* · *Insert the monobody
+  into allosteric TEM-1* · *MLKL binding* · *TEM-1 turns on*. The pointers name the BC · DE · FG
+  loops, G71, the 18-residue cp linker, MLKL's pseudokinase domain and Ser70.
 - **Motion:** one clock for the thermal and diffusive motion, 1 s of film ≈ 1 ns, with exposure blur,
   as in the previous film (`docs/motion.md`). The cut, the linker and the insertion are **not** on
-  that clock and are not physical motions at all; the on-screen tag says so throughout those beats.
+  that clock and are not physical motions at all. The timescale label is therefore shown only over
+  the first beat and from the binding beat on, and is absent across the three construction beats —
+  that absence is now the only on-screen signal that those beats are not physical, so the record
+  carries the claim in words.
 - **Representation.** Every protein is a **cartoon ribbon** throughout — Mb27, TEM-1 and MLKL alike.
   Two exceptions, both at the final push-in: the **β-lactam substrate is ball-and-stick** from the
   moment it appears, and the **four catalytic residues (S70, K73, S130, E166) show their side chains
@@ -64,7 +78,7 @@
   reads as a rendering fault rather than a result, and the apo/holo contrast is already carried by
   the drop in amplitude. This is the mechanism's visual argument — the loops quieten because the
   target holds them. Same `APO_DISORDER` device as the previous film, applied to the named epitope
-  loops rather than the whole domain, and tagged illustrative. The record reports measured loop
+  loops rather than the whole domain, and illustrative (stated in `record.md`). The record reports measured loop
   RMSF in both windows, as the previous film did.
 - **How MLKL enters.** Its seated position is fixed by the superposition; the approach runs that
   backwards. MLKL starts ~150 Å out along the binding direction, off frame, and comes in on a
@@ -107,7 +121,7 @@
   open — C7–N4 measures 2.27 Å, against ~1.4 Å for a bond — and C7 is 1.38 Å from S70's OG, i.e.
   covalently joined. That gives the **after** state directly, from measurement. The **before** state
   is made by re-forming C7–N4 and lifting the core off S70, which is a reconstruction, not a
-  deposited Michaelis complex, and is tagged illustrative. The film's cleavage beat therefore runs
+  deposited Michaelis complex, and is illustrative (stated in `record.md`). The film's cleavage beat therefore runs
   from a modelled start to a measured end.
 - **1FQG's host carries the E166N mutation**, which is how the acyl-enzyme was trapped for
   crystallography. Only the ligand's coordinates are used; the TEM-1 on screen is wild-type 1BTL,
@@ -120,12 +134,13 @@
   both domains in frame.
 - **The glow is a reading convention, not the assay's photophysics.** It says "this bond is now cut",
   which is what the film is about. It is not CCF4-AM, whose cleavage shifts emission from green to
-  blue, nor CENTA, which is chromogenic and does not emit at all. The on-screen tag keeps the
-  product's light illustrative, so no viewer reads it as a measured spectrum.
+  blue, nor CENTA, which is chromogenic and does not emit at all. Nothing on screen says so — the
+  film carries no evidence tags — so `record.md` must state plainly that the product's light is a
+  reading convention and not a measured spectrum.
 - **What the cleavage beat does and does not claim.** It claims that the enzyme's active site cuts a
   β-lactam ring, which is what TEM-1 does, and that the catalytic residues are where 1BTL puts them.
   It does not depict a measured reaction trajectory, a real substrate, or the acyl-enzyme
-  intermediate's geometry, and the tag says so.
+  intermediate's geometry, and `record.md` says so.
 - **No experimental structure of this chimera exists.** The chimera on screen is the requester's
   **Boltz-2 prediction**, a computational model and not a measurement, labelled as such throughout.
   Checked on arrival and consistent with the design in every respect: cassette at model residues
@@ -143,8 +158,10 @@
   is the deposited one, atom for atom, and only its placement in the chimera is modelled. The fit's
   RMSD is measured at build and reported. No holo prediction is used.
 - **The cut and the permutation are schematic.** No protein cuts itself and re-joins its ends. These
-  beats depict a change of DNA sequence, drawn as a move so the viewer can follow it, and the on-screen
-  tag says so.
+  beats depict a change of DNA sequence, drawn as a move so the viewer can follow it. **Nothing on
+  screen says so**, now that the evidence tags are gone: the caption *Cut the monobody for circular
+  permutation* names the design step but does not mark it as a schematic. `record.md` must therefore
+  state it as a known limit, and anyone quoting a frame from these beats needs that caveat with it.
 - **Mb27 residues 1–9 are unlocated in 7JW7** (REMARK 465), and residues 1–5 are a crystallisation
   leader that the wet-lab cassette drops. The film shows residues 10–98.
 - **The junctions are one glycine each, not linkers.** Guo's rule deletes E197 and puts a single
