@@ -48,7 +48,7 @@
   | 0–4 s | Mb27 alone, turning, as one unbroken chain whose only free ends are its N- and C-termini; its loops named | experimental (7JW7) |
   | 4–9 s | the cut at G71: the loop, closed until now, breaks at 70/71 and the two new ends draw apart | **illustrative — a design step, not a physical event** |
   | 9–14 s | the red 18-residue linker joins the original termini | illustrative |
-  | 14–20 s | the permuted monobody is carried into the TEM-1 loop at 197 | illustrative; the TEM-1 fold experimental |
+  | 14–20 s | TEM-1 appears with its 197 loop closed; the loop opens as E197 is removed, and the permuted monobody is carried into it | illustrative; the TEM-1 fold experimental |
   | 20–26 s | MLKL drifts into frame and binds the epitope; the chimera holds still | binding pose experimental (7JW7); approach from measured diffusion rates |
   | 26–35.5 s | the camera pushes into the active site; whole CENTA reaches S70 and is held; S70 bonds to it as the β-lactam ring opens; the second bond breaks and the leaving group drifts out | catalytic residues experimental (1BTL); the cut fragment experimental (2ZQ9, superposed); the intact state, the path between and the release **illustrative** |
 
@@ -95,6 +95,10 @@
   the cut and TEM-1's as it appears. The camera closes on the 197 loop while the junctions knit, then pulls
   back for MLKL as the colours drain to orange and blue. The colours are unlit and are a reading aid, not a
   property of the residues; `record.md` says so.
+- **The 197 loop starts closed, as the G71 loop does** (the director's choice, 2026-12-22). TEM-1 appears as one
+  unbroken chain through E197, drawn at its 1BTL position. Once TEM-1 is fully visible both links to E197 break
+  and it goes, because Guo's rule deletes it. Only E197 is removed: the rest of the fold does not open or move.
+  Like the cut in Mb27, this is a change of DNA sequence drawn as a move.
 - **How MLKL enters.** Its seated position is fixed by the superposition; the approach runs that
   backwards. MLKL starts ~150 Å out along the binding direction, off frame, and comes in on a
   smootherstep track carrying **full rigid-body Brownian motion** from its own Perrin friction, as

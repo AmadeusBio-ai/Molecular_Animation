@@ -302,6 +302,21 @@ def test_a_curved_link_joins_its_atoms_and_meets_in_the_middle():
     assert np.linalg.norm(gone.reshape(24, 16, 3) - gone.reshape(24, 16, 3).mean(1)[:, None], axis=2).max() < 1e-6
 
 
+@needs_pdb
+def test_the_197_loop_starts_closed_and_loses_the_deleted_residue(parts):
+    ca = Ch.ca_map(parts[2])
+    chain = np.array([ca[Ch.INSERTION_RESIDUE + k] for k in (-2, -1, 0, 1, 2)])
+    assert np.allclose(np.linalg.norm(np.diff(chain, axis=0), axis=1), 3.8, atol=0.15)    # 1BTL's loop is unbroken
+    whole = Ch.removed_residue(chain, 0.3, 0.0).reshape(48, 16, 3)
+    centres = whole.mean(1)
+    # 196 -> E197 -> 198, with each link's halves meeting: one closed chain
+    assert np.allclose(centres[[0, 12, 24, 36]], chain[[1, 2, 2, 3]])
+    assert np.allclose(centres[[11, 35]], centres[[23, 47]])
+    gone = Ch.removed_residue(chain, 0.3, 1.0).reshape(48, 16, 3)
+    assert np.linalg.norm(gone - gone.mean(1)[:, None], axis=2).max() < 1e-6
+    assert max(max(f) for f in Ch.removed_residue_faces()) == 48 * 16 - 1
+
+
 # --- the drawn parts
 
 def test_linker_arc_joins_its_ends_and_bows_away():

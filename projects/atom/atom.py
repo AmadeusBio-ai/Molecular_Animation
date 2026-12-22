@@ -66,6 +66,7 @@ LINK_GROWS = (LINK[0] + 30, LINK[1] - 18)     # the linker is drawn in, from res
 SHOWS_LINKER = (LINK[0] - 6, LINK[0] + 26, TRAVELS_BACK := LINK[1] + 8, LINK[1] + 30)
 JOINS = (0, 0)                                # filled from TRAVELS below: when the junctions knit together
 TEM_FADES = (INSERT[0] - 30, INSERT[0] + 42)  # TEM-1 comes up out of the dark as the camera pulls back
+TEM_OPENS = (TEM_FADES[1] + 6, TEM_FADES[1] + 26)  # its closed 197 loop, now fully in view, lets E197 go
 TRAVELS = (INSERT[0] + 20, INSERT[1] - 30)    # the cassette crosses into the 197 loop; the cut closes with it
 JOINS = (TRAVELS[1] - 16, TRAVELS[1] + 16)    # the two junction glycines knit the cassette to its host
 # The ends that will join are coloured in pairs: Mb27's from the cut on, TEM-1's as it appears. The colours are
@@ -525,6 +526,7 @@ def build():
     host = {**host, 'xyz': St.transform(host['xyz'], T_tem)}
     pnm = St.select(acyl, acyl['resn'] == Ch.SUBSTRATE)
     core = St.select(pnm, ~np.isin(pnm['name'], Ch.BENZYL))
+    deleted_ca = St.transform(Ch.ca_map(host_all)[Ch.INSERTION_RESIDUE][None], T_tem)   # E197, until it goes
     core = {**core, 'xyz': St.transform(St.transform(core['xyz'], T_lig), T_tem)}    # marks the pocket; not drawn
     relative = St.select(kx, np.isin(kx['resn'], list(Ch.AA3)))
     T_cut, cut_fit = Ch.fit_by_number(Ch.ca_map(relative), Ch.ca_map(host_all))
@@ -545,6 +547,7 @@ def build():
     mb = {**mb, 'xyz': St.transform(mb['xyz'], Tm)}
     mlkl = {**mlkl, 'xyz': St.transform(mlkl['xyz'], Tm)}
     host = {**host, 'xyz': St.transform(host['xyz'], Tm)}
+    deleted_ca = St.transform(deleted_ca, Tm)[0]
     ceo = {**ceo, 'xyz': St.transform(ceo['xyz'], Tm)}
     hca, bca = Ch.ca_map(host), Ch.ca_map(mb)
     site = host['xyz'][(host['resi'] == Ch.NUCLEOPHILE) & (host['name'] == 'OG')][0]
@@ -714,6 +717,27 @@ def build():
         'mark_col': ('FLOAT_VECTOR', mb_marks['mark_col'][around[1:3]][half])}, col_main)
     loop_obj.data.materials.append(mb_mat)
     play(loop_obj, link_verts, 1)
+
+    # TEM-1 starts closed too: E197 is drawn where 1BTL has it, joined to 196 and 198, until both links break and it
+    # goes (Guo's rule deletes it). The host's motion has no E197, so it moves with the mean of its two neighbours.
+    tem_near = [int(np.nonzero((host['resi'] == Ch.INSERTION_RESIDUE + k) & (host['name'] == 'CA'))[0][0])
+                for k in (-2, -1, 1, 2)]
+    tem_breaking = track(FRAMES, [(1, 0.0), (TEM_OPENS[0], 0.0), (TEM_OPENS[1], 1.0), (FRAMES, 1.0)])
+    tem_moves = np.stack([drawn(motion_tem, f)[tem_near] for f in range(TEM_OPENS[1])])
+    tem_ca = np.insert(host['xyz'][tem_near] + tem_moves, 2, deleted_ca + tem_moves[:, 1:3].mean(1), axis=1)
+    tem_link_verts = np.stack([Ch.removed_residue(c, Ct.COIL_SECTION[0], float(tem_breaking[f]))
+                               for f, c in enumerate(tem_ca)])
+    quarter = np.repeat([1, 1, 1, 2], tem_link_verts.shape[1] // 4)      # 196, E197 twice (in 196's orange), 198
+    marked = np.repeat([1.0, 0.0, 0.0, 1.0], tem_link_verts.shape[1] // 4)[:, None]    # E197 keeps the fold's colour
+    tem_loop = mesh.surface_mesh(PREFIX + 'TemLoop', tem_link_verts[0], Ch.removed_residue_faces(), {
+        'col': tem_col[tem_near][quarter],
+        'mark_w': ('FLOAT_VECTOR', tem_marks['mark_w'][tem_near][quarter] * marked),
+        'mark_col': ('FLOAT_VECTOR', tem_marks['mark_col'][tem_near][quarter])}, col_main)
+    tem_loop.data.materials.append(tem_mat)
+    play(tem_loop, tem_link_verts, TEM_FADES[0])
+    md = tem_loop.modifiers.new('Fade', 'NODES')
+    md.node_group = fade_group(PREFIX)
+    set_modifier_inputs(md, {'Control': ctl_fade})
 
     # Both folds breathe, so each junction's ends follow the two CA atoms they are attached to; a tube fixed in
     # the deposited position would leave visible gaps in the close-up.
@@ -1021,6 +1045,14 @@ def build():
                 loop_ca[:CUT_BREAKS[0], 1] - loop_ca[:CUT_BREAKS[0], 2], axis=1).max()), 2),
             'bond_strain_away_from_cut_A': round(Ch.max_bond_strain(mb_local, cut_off, mb_edges[~at_cut]), 2),
             'max_atom_move_A': round(float(np.linalg.norm(cut_off, axis=1).max()), 2)},
+        'insertion_loop': {'closed_until_frame': TEM_OPENS[0], 'open_by_frame': TEM_OPENS[1],
+                           'fully_visible_from_frame': TEM_FADES[1],
+                           'closed_ca_steps_max_A': np.linalg.norm(
+                               np.diff(tem_ca[:TEM_OPENS[0], 1:4], axis=1), axis=2).max(0).round(2).tolist(),
+                           'open_gap_A': round(float(np.linalg.norm(hca[Ch.INSERTION_RESIDUE + 1]
+                                                                    - hca[Ch.INSERTION_RESIDUE - 1])), 2),
+                           'cassette_still_to_travel_A': round(float(np.linalg.norm(
+                               mb_loc[TEM_OPENS[1] - 1] - mb_centre)), 1)},
         'junctions_A': {'tem1_196_to_mb_71': round(float(np.linalg.norm(hca[Ch.INSERTION_RESIDUE - 1]
                                                                         - bca[Ch.CUT_AFTER + 1])), 1),
                         'mb_70_to_tem1_198': round(float(np.linalg.norm(bca[Ch.CUT_AFTER]

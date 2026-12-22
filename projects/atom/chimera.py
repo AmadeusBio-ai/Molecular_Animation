@@ -502,6 +502,20 @@ def breaking_bond_faces(rings=7, sides=16):
     return faces
 
 
+def removed_residue(chain, radius, u, rings=12):
+    """The residue a design deletes, with its links to both neighbours: whole at `u` = 0, so the loop is closed, and
+    gone at 1. `chain` holds five CA positions, the residue in the middle. Two breaking_bond()s end to end, which
+    share a tangent at the residue; removed_residue_faces() gives the faces."""
+    before, low, gone, high, after = np.asarray(chain, float)
+    return np.vstack([breaking_bond(low, gone, radius, u, rings, before=before, after=high),
+                      breaking_bond(gone, high, radius, u, rings, before=low, after=after)])
+
+
+def removed_residue_faces(rings=12, sides=16):
+    one = breaking_bond_faces(rings, sides)
+    return one + [tuple(i + 2 * rings * sides for i in face) for face in one]
+
+
 # ----------------------------------------------------------------------------- the drawn parts
 
 def linker_arc(start, end, away_from, samples=28, bulge=0.22):
