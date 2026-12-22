@@ -19,6 +19,10 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
+# Cluster settings and job logs (hpc/config.example.sh is the tracked template)
+hpc/config.sh
+hpc/*.log
+
 # Local Claude Code settings
 .claude/settings.local.json
 
