@@ -17,42 +17,76 @@
 #   TAKE=take-90 FRAMES=700-702 sbatch --array=1 hpc/3_render.sbatch       a few frames, as a test: no films made
 # Frames already in the take are skipped, so resubmitting resumes it. Never rebuild the scene during a take:
 # after a rebuild, put new take numbers in shots.json.
-SHOT="${SHOT:-atom}"
-CHUNK=40    # frames per task
+# =============================================================================
+# STEP 1: SETUP
+# =============================================================================
 
+# The film to render (its folder in projects/), and how many frames each task takes.
+SHOT="${SHOT:-atom}"
+CHUNK=40
+
+# Stop at the first error, so a failed render is never followed by a delivery.
 set -euo pipefail
+
+# Load the cluster settings and Apptainer. RUN executes a command inside the Blender container, with the GPU visible.
 source "$SLURM_SUBMIT_DIR/hpc/config.sh"
 if [ -n "$MODULES" ]; then module load $MODULES; fi
 CT="$(command -v apptainer || command -v singularity)"
 RUN() { "$CT" exec --nv -B "$REPO_DIR" --pwd "$REPO_DIR" "$SIF" "$@"; }
 
+# Read the last frame number and the two take numbers (film and labels) from the shot's shots.json.
 read -r LAST FILM_TAKE LABEL_TAKE <<< "$(RUN python3 -c "import sys, pipeline
 s = pipeline.shot(sys.argv[1])
 print(s['render'].split('-')[1], s['take'], s['overlay']['take'])" "$SHOT")"
+
+# Choose this task's frames.
 if [ -n "${FRAMES:-}" ]; then
+  # A test: render the frames given in FRAMES, in a take of its own so that it cannot mix with the film.
   : "${TAKE:?FRAMES is for tests: set TAKE too, to a take that is not the film, e.g. take-90}"
   if [ "$TAKE" = "$FILM_TAKE" ]; then echo "$TAKE is the film: test in another take, e.g. take-90"; exit 1; fi
   if [ "$SLURM_ARRAY_TASK_COUNT" -gt 1 ]; then echo "FRAMES is set: add --array=1, or every task renders the same frames"; exit 1; fi
   FILM_TAKE="$TAKE" LABEL_TAKE="${TAKE/take/labels}"
 else
+  # The film: task 1 takes frames 1-40, task 2 takes 41-80, and so on. The last task stops at the last frame.
   FROM=$(( (SLURM_ARRAY_TASK_ID - 1) * CHUNK + 1 )); TO=$(( FROM + CHUNK - 1 ))
   if [ "$TO" -gt "$LAST" ]; then TO="$LAST"; fi
   if [ "$FROM" -gt "$LAST" ]; then echo "task $SLURM_ARRAY_TASK_ID starts after the last frame, $LAST: nothing to do"; exit 0; fi
 fi
 RANGE="${FRAMES:-${FROM:-}-${TO:-}}"
 
+# Check the GPU, and stop if Blender cannot use it: it would otherwise render on the CPU, very slowly.
 nvidia-smi --query-gpu=name,driver_version --format=csv
 source "$SLURM_SUBMIT_DIR/hpc/gpu_check.sh"
-sha256sum "$REPO_DIR/projects/$SHOT/"*.blend    # every task of a take must log the same scene
+# Log which scene is rendered. Every task of a take must show the same checksums.
+sha256sum "$REPO_DIR/projects/$SHOT/"*.blend
+
+# =============================================================================
+# STEP 2: RENDER
+# =============================================================================
+
+# Both commands write one PNG per frame and skip frames that already exist, so a rerun continues where it stopped.
+# The film: Cycles, full size and quality, into renders/<shot>/take-NN/.
 echo "== film $FILM_TAKE, frames $RANGE";    RUN python3 pipeline.py render "$SHOT" --take "$FILM_TAKE" --frames "$RANGE"
+
+# The labels alone, on a transparent background: EEVEE, into renders/<shot>/labels-NN/.
 echo "== labels $LABEL_TAKE, frames $RANGE"; RUN python3 pipeline.py render "$SHOT" --take "$LABEL_TAKE" --frames "$RANGE" --overlay
+
+# A test ends here, without making films.
 if [ -n "${FRAMES:-}" ]; then exit 0; fi
 
-# Each task leaves a mark when its frames are complete. mkdir succeeds for one task only, so the films are made once.
+# =============================================================================
+# STEP 3: DELIVER (only the task that finishes last does this)
+# =============================================================================
+
+# Leave a marker file to say that this task's frames are complete, then count the markers from all tasks.
 DONE="$REPO_DIR/renders/$SHOT/$FILM_TAKE.done"
 mkdir -p "$DONE"; touch "$DONE/chunk-$SLURM_ARRAY_TASK_ID"
 FINISHED="$(find "$DONE" -name 'chunk-*' | wc -l)"; CHUNKS=$(( (LAST + CHUNK - 1) / CHUNK ))
 echo "== $FINISHED of $CHUNKS chunks finished"
+
+# When every chunk is finished, make the films: the frames become MP4, WebM and poster images in delivery/<shot>/,
+# first without labels, then with the labels laid on top. If two tasks finish together, only one of them can create
+# the 'deliver' folder, so the films are made once. If delivery fails, the frames are safe: run hpc/4_deliver.sbatch.
 if [ "$FINISHED" -eq "$CHUNKS" ] && mkdir "$DONE/deliver"; then
   echo "== deliver"
   RUN python3 pipeline.py deliver "$SHOT" || { rmdir "$DONE/deliver"; echo "deliver failed: sbatch hpc/4_deliver.sbatch"; exit 1; }

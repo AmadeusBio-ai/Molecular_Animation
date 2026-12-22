@@ -13,10 +13,3 @@ BUILD_TMP="${BUILD_TMP:-$(dirname "$REPO_DIR")/containers/tmp}"
 
 # Environment modules to load before using Singularity/Apptainer, if your cluster needs one.
 MODULES=""                                                    # EDIT, e.g. "singularity" or "apptainer"
-
-# Slurm: how your cluster asks for one A30. Check your HPC docs or `sinfo -o "%P %G"`.
-SLURM_PARTITION="gpuq"                                        # EDIT
-SLURM_GRES="gpu:A30:1"                                        # EDIT
-SLURM_CPU_PARTITION="regular"                                 # EDIT: a partition without GPUs, for deliver
-SLURM_ACCOUNT=""                                              # EDIT if your cluster needs -A
-SLURM_EXTRA=""                                                # e.g. "--qos=normal"

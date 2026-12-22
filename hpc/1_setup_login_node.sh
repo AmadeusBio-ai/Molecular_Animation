@@ -36,4 +36,4 @@ echo "== 3. checks inside the image"
 echo "== 4. PDB 1EMA"
 "$CT" exec -B "$REPO_DIR" --pwd "$REPO_DIR" "$SIF" python3 pipeline.py pdb 1EMA
 
-echo; echo "done. Next: ./submit.sh smoke"
+echo; echo "done. Next: from the repo root, sbatch hpc/2_smoke_test.sbatch"

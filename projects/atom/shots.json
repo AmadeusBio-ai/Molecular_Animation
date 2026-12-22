@@ -11,19 +11,19 @@
       "count": 852,
       "loop": false,
       "render": "1-852",
-      "take": "take-01",
+      "take": "take-10",
       "overlay": {
         "blend": "atom-labels.blend",
-        "take": "labels-01"
+        "take": "labels-10"
       },
       "delivery": "delivery/atom",
       "outputs": [
         {
-          "name": "atom",
-          "overlay": true
+          "name": "atom-clean"
         },
         {
-          "name": "atom-clean"
+          "name": "atom",
+          "overlay": true
         }
       ],
       "crf": [

@@ -1,56 +1,66 @@
-# Final renders on the HPC (A30, Slurm, Singularity)
+# Rendering on the HPC (Slurm, Apptainer/Singularity)
 
-Blender 5.3.1, ffmpeg and Python live in one Singularity image, so nothing is installed system-wide. The image
-matches the Blender that saves the `.blend` files on the Mac, not the repo's 5.2 pin, so `doctor` warns about the
-version. Untested on the cluster: expect to adjust config.sh and possibly the library list in blender.def.
+Blender 5.3.1, ffmpeg and Python live in one container image, so nothing is installed system-wide. The image matches
+the Blender that saves the `.blend` files on the Mac, not the repo's 5.2 pin, so `doctor` warns about the version.
 
-`<repo>` is the clone's full path on the cluster. Put it in project or scratch space.
+Run every command below from the repo root. Logs go to `logs/`, one `.out` and one `.err` per job.
 
-## 1. Clone and configure (login node, once)
-    git clone -b films https://github.com/dvbrown/Molecular_Animation.git <repo>
-    cd <repo>/hpc
-    cp config.example.sh config.sh
-    sinfo -o "%P %G"                  # partitions and GPU names
-Edit the values marked EDIT in config.sh. Git ignores config.sh and the job logs.
+| File | What it does |
+| --- | --- |
+| `1_setup_login_node.sh` | builds the image; run once |
+| `2_smoke_test.sbatch` | checks the GPU, the tests, a build and one small still (about 2 minutes) |
+| `3_render.sbatch` | **the whole film**: frames, labels, then MP4, WebM and posters |
+| `4_deliver.sbatch` | makes the films again from finished frames, without a GPU |
+| `5_still.sbatch` | a few full-quality stills, to check a scene before rendering it |
+| `config.sh` | your cluster's paths and modules, made from `config.example.sh`; git ignores it |
+| `gpu_check.sh` | used by the GPU jobs: stops them if Blender finds no GPU |
 
-## 2. Build the image (login node, once)
-    ./1_setup_login_node.sh
-Builds the image (about 1.5 GB) in `containers/` beside the repo, checks it, and downloads PDB 1EMA.
+The GPU, partition, time and memory are the `#SBATCH` lines at the top of each script. They ask for one P100 per job;
+for another GPU, add for example `--gres=gpu:A30:1` after `sbatch`. Use one GPU type for a whole take.
 
-## 3. Smoke test (GPU node, low resolution)
-    ./submit.sh smoke
-    squeue --me
-    less molanim-smoke-<jobid>.log    # doctor, pytest, build, still, render --help
-Note: this rebuilds gfp.blend on the cluster.
+## 1. Set up (once)
+    git clone -b films https://github.com/dvbrown/Molecular_Animation.git
+    cd Molecular_Animation
+    cp hpc/config.example.sh hpc/config.sh      # then edit the lines marked EDIT
+    mkdir -p logs                               # Slurm does not create it, and a job without it fails
+    hpc/1_setup_login_node.sh
+    sbatch hpc/2_smoke_test.sbatch
 
-## 4. Copy the scene (on the Mac)
-Commit and push, then `git pull` on the cluster. Git ignores `.blend` files, so copy the approved one yourself:
-    rsync -av ~/Animations/Molecular_Animation/projects/<name>/<name>.blend <you>@<cluster>:<repo>/projects/<name>/
-Never replace it partway through a take.
+## 2. Get the scene
+Git ignores `.blend` files. Either copy them from the Mac (run this there):
 
-## 5. Render (from <repo>/hpc)
-    ./submit.sh render <shot> take-90 700-702       # test: a few full-quality frames, to check and time
-    ./submit.sh render <shot> take-NN               # the whole shot (hours); resubmit to resume
-    ./submit.sh render <shot> take-NN 1-120         # or a frame range
-In molanim-render-*.log, RENDER_DEVICE should say OPTIX and name the A30. If it names no GPU, cancel the job.
+    rsync -av projects/<name>/*.blend <you>@<cluster>:<repo>/projects/<name>/
 
-## 6. Labels and delivery: on either machine
-The labelled film needs a label pass (labels-NN). Set `take` and `overlay.take` in shots.json on the machine
-that delivers. Never mix Mac and HPC frames in one take; a label pass from the other machine is fine.
+or build them here with `pipeline.py build <name>` inside the image. Never replace them partway through a take.
 
-**On the Mac.** Copy the take back, then render the labels and deliver as for a Mac take:
-    rsync -av <you>@<cluster>:<repo>/renders/<shot>/take-NN/ ~/Animations/Molecular_Animation/renders/<shot>/take-NN/
+## 3. Check a few stills
+    SHOT=atom FRAMES="379 395 450" sbatch hpc/5_still.sbatch
 
-**On the HPC.** Copy <name>-labels.blend across as in step 4, then:
-    ./submit.sh render <shot> labels-90 700-702 overlay   # test: EEVEE may not start on a headless node
-    ./submit.sh render <shot> labels-NN "" overlay
-    ./submit.sh deliver <shot> take-NN                    # after both render jobs have finished
-If EEVEE fails, render the labels on the Mac and copy renders/<shot>/labels-NN/ to the cluster. Copy the films back:
-    rsync -av <you>@<cluster>:<repo>/delivery/<shot>/ ~/Animations/Molecular_Animation/delivery/<shot>/
+They are written to `renders/<shot>/dev/`.
+
+## 4. Render the film
+Set new numbers for `take` and `overlay.take` in the shot's `shots.json`, then:
+
+    sbatch hpc/3_render.sbatch
+
+This is an array of 22 tasks, 40 frames each, on at most 4 GPUs at once. Each task renders its frames and their labels,
+and the last one to finish makes the films in `delivery/<shot>/`. For another shot, put `SHOT=<name>` in front; if it is
+not 852 frames long, also change `--array` to one task per 40 frames.
+
+- **A task failed or timed out:** `sbatch --array=7 hpc/3_render.sbatch` runs task 7 again. Finished frames are skipped.
+- **Only the films failed:** `sbatch hpc/4_deliver.sbatch`.
+- **Time a few frames first:** `TAKE=take-90 FRAMES=700-702 sbatch --array=1 hpc/3_render.sbatch`.
+- **The labels fail** (EEVEE may not start on a headless node): render them on the Mac, copy `renders/<shot>/labels-NN/`
+  here, then run `4_deliver.sbatch`.
+
+Each `.out` file names the GPU in `GPU_CHECK` and lists the scene's checksums, which must be the same in every task.
+
+## 5. Copy the films back (on the Mac)
+    rsync -av <you>@<cluster>:<repo>/delivery/<shot>/ delivery/<shot>/
 
 ## If the image will not build
 - `--fakeroot` not allowed: ask your HPC team to enable it, or build on any Linux machine where you have root
-  (`sudo singularity build molanim-blender-5.3.1.sif blender.def`) and copy the .sif to the path in config.sh.
+  (`sudo singularity build molanim-blender-5.3.1.sif hpc/blender.def`) and copy the .sif to the path in config.sh.
 - A library missing at the `blender --version` step: add the Ubuntu package named in the error to blender.def.
 - `doctor` shows CUDA but not OPTIX: the host driver's OptiX library is not passed through by --nv. Renders
   still run on CUDA (slower); ask your HPC team about libnvoptix in Singularity's nvliblist.conf.
