@@ -40,6 +40,7 @@ from molanim import structure as St  # noqa: E402
 from molanim import timeline as TL  # noqa: E402
 from molanim.blender import groups, labels, look, mesh, rig  # noqa: E402
 from molanim.blender import scene as SC  # noqa: E402
+from molanim.blender.nodes import by_type as nodes_by_type  # noqa: E402
 from molanim.blender.nodes import new_group, set_modifier_inputs  # noqa: E402
 
 NAME, SCENE_NAME, PREFIX = 'atom', 'Atom', 'AT_'
@@ -57,28 +58,47 @@ BIND = (481, 624)               # 20-26 s  MLKL drifts in and binds
 CLEAVE = (625, 768)             # 26-32 s  the push-in: a beta-lactam is cut open at S70
 
 CUT_OPENS = (CUT[0] + 14, CUT[1] - 22)        # the two new ends draw apart
-LINK_GROWS = (LINK[0] + 14, LINK[1] - 30)     # the linker is drawn in, from residue 98 toward residue 10
+LINK_GROWS = (LINK[0] + 30, LINK[1] - 18)     # the linker is drawn in, from residue 10 toward residue 98
+# The old termini sit on the far side of the barrel from the bench camera, so the monobody turns to present
+# them while the linker is drawn, and turns back before it travels. Without this the join happens hidden.
+SHOWS_LINKER = (LINK[0] - 6, LINK[0] + 26, TRAVELS_BACK := LINK[1] + 8, LINK[1] + 30)
+JOINS = (0, 0)                                # filled from TRAVELS below: when the junctions knit together
 TEM_FADES = (INSERT[0] - 30, INSERT[0] + 42)  # TEM-1 comes up out of the dark as the camera pulls back
 TRAVELS = (INSERT[0] + 20, INSERT[1] - 30)    # the cassette crosses into the 197 loop; the cut closes with it
+JOINS = (TRAVELS[1] - 16, TRAVELS[1] + 16)    # the two junction glycines knit the cassette to its host
+# The ends that will join are coloured in pairs: Mb27's from the cut on, TEM-1's as it appears. The colours are
+# held through the close-up and drain to the folds' own as the camera pulls back.
+MARKS = (CUT_OPENS[0], CUT_OPENS[0] + 20, JOINS[1] + 24, JOINS[1] + 54)
+MLKL_LEAVES = BIND[0] - 12                    # it sets off, still out of frame, as the insertion settles
 MLKL_LANDS = BIND[1] - 20                     # seated a few frames before the beat ends
 SITE_SHOWS = (CLEAVE[0] - 18, CLEAVE[0] + 42)  # the catalytic side chains and the substrate appear
+SUB_LEAVES = SITE_SHOWS[0]                    # it is seen to drift in, not found already seated
 SUB_LANDS = CLEAVE[0] + 66                    # the substrate reaches S70
 CLEAVES = (CLEAVE[0] + 96, CLEAVE[0] + 122)   # the ring opens; the glow rises with it
-GLOW_LIGHT = (1.2e5, 'energy at full brightness, W')
+GLOW_LIGHT = (170.0, 'energy at full brightness, W')
 
 # Camera keys: (frame, aim, distance, azimuth deg, elevation deg, lens mm). Distance in A, or ('fit', k).
-# Aims: 'bench' (the monobody on its own), 'stage' (the whole chimera), 'site' (the active site).
-# The first three beats are a close, turning look at one 40 A domain; the camera then pulls back far enough
-# to hold TEM-1 and MLKL together, and finally dives into the active site for the payoff.
+# Aims: 'bench' (the monobody on its own), 'join' (the same, turned to show the linker), 'carry' (bench and
+# TEM-1 together), 'follow' (between the two, as the cassette comes in), 'knit' (the two junctions at 197, close), 'stage' (the whole assembly), 'site' (the active
+# site). AIM_SHIFT (x, y, z in A) centres each on what is drawn; only 'knit' and 'site', the two close-ups, crop a fold. One continuous sweep: three beats close on a 40 A domain, a pull back that holds
+# TEM-1 and the incoming cassette, the binding seen side-on (azimuth ~0 looks across the TEM-1-to-MLKL axis),
+# then a dive through the mouth of the cleft (about azimuth -47, elevation -24) that arrives before the cut.
 CAMERA = [
-    (1, 'bench', 74, -42, 14, 55),
-    (CUT[1], 'bench', 80, 6, 16, 55),
-    (LINK[1], 'bench', 88, 44, 12, 55),
-    (INSERT[1], 'stage', ('fit', 1.02), 74, 8, 48),
-    (BIND[1], 'stage', ('fit', 0.90), 100, 5, 48),
-    (CLEAVE[0] + 60, 'stage', ('fit', 0.62), 114, 3, 48),
-    (FRAMES, 'site', 30, 132, 7, 60),
+    (1, 'bench', 88, 60, 14, 55),
+    (CUT[1], 'bench', 104, 30, 14, 55),
+    (SHOWS_LINKER[1], 'join', 122, 24, 13, 55),
+    (LINK[1] - 20, 'join', 122, 6, 12, 55),
+    (INSERT[0] + 42, 'carry', ('fit', 0.98), 0, 9, 48),
+    (INSERT[0] + 77, 'follow', ('fit', 0.68), -2, 9, 48),
+    (JOINS[0] + 18, 'knit', 76, -5, 9, 48),
+    (JOINS[1] + 22, 'knit', 70, -8, 9, 48),
+    (BIND[0] + 58, 'stage', ('fit', 0.80), -12, 6, 48),
+    (BIND[1], 'stage', ('fit', 0.82), -16, 5, 48),
+    (CLEAVE[0] + 92, 'site', 40, -60, -28, 60),
+    (FRAMES, 'site', 32, -66, -30, 60),
 ]
+AIM_SHIFT = {'join': (2.0, 0.0, -3.3), 'carry': (0.0, 0.0, -5.0), 'follow': (0.0, 0.0, 0.5), 'knit': (3.0, 0.0, 2.0),
+             'stage': (-3.0, 0.0, -3.5)}
 APERTURE_RATIO = 0.009          # shallow, but both domains stay sharp together
 STAGE_TILT_DEG = 32             # the TEM-1-to-MLKL axis runs diagonally across a 16:9 frame
 
@@ -91,17 +111,26 @@ TEM_RGB = ((214, 118, 38), (246, 176, 102))       # TEM-1 beta-lactamase: orange
 LINKER_RGB = ((186, 72, 62), (224, 116, 102))     # the cp linker: red, as in the papers' figures
 MLKL_RGB = ((30, 122, 116), (111, 198, 190))      # MLKL: teal (#1E7A74 - #6FC6BE)
 SUB_RGB = ((78, 122, 82), (125, 158, 128))        # the substrate: dull green, unlit (#4E7A52 - #7D9E80)
-GLOW_RGB = (92, 212, 106)                         # the cut product's light (#5CD46A): one hue, two states
+GLOW_RGB = (74, 205, 72)                          # the cut product, lit: a true lime (#4ACD48)
 CATALYTIC_RGB = ((240, 206, 150), (255, 236, 205))  # S70, K73, S130, E166, picked out of the orange ribbon
 BALL_SCALE, STICK_RADIUS = 0.26, 0.13
 CAT_BALL, CAT_STICK = 0.20, 0.11
 LINKER_RADIUS = 0.75
+JUNCTION_RADIUS = 0.34          # the chain's own width (coil tubes are 0.3): one glycine, not a linker
+JUNCTION_BULGE = 0.14
 LINKER_BULGE = 0.30             # clears the monobody by ~4.8 A; the arc's contour is reported in RESULT
+# The two single-glycine junctions at Ambler 197, drawn so the inserted cassette reads as one continuous
+# chain with its host. Coloured from the host's orange to the monobody's blue along their length -- never
+# the linker's red, because calling them linkers would misstate the construct (brief.md).
+JUNCTION_RGB = (TEM_RGB[0], MONO_RGB[1])
+# The paired ends at the insertion: 196 and 71 share one colour, 70 and 198 the other. Unlit, so the cut
+# product keeps the film's one brightness change.
+PAIR_RGB = ((158, 92, 236), (255, 232, 128))      # violet (#9E5CEC), pale yellow (#FFE880)
 KEY_DIR, KEY_STRENGTH, RIM_DIR, RIM_STRENGTH = (-0.55, -0.75, 0.9), 4.2, (0.6, 1.0, 0.5), 2.4
-BLOOM = {'threshold': 1.0, 'strength': 0.5, 'size': 0.6}
+BLOOM = {'threshold': 1.3, 'strength': 0.35, 'size': 0.6}
 
 # --- the construction (illustrative: a change of DNA sequence, drawn as a move)
-CUT_OPEN = {'amplitude': 7.0, 'decay': 9.0, 'outward': 0.35}   # how far, and how locally, the chain opens
+CUT_OPEN = {'amplitude': 11.0, 'decay': 9.0, 'outward': 0.45}  # how far, and how locally, the chain opens
 BENCH_DIR = (0.10, -0.38, 1.00)   # where the monobody waits before it is inserted, in stage coordinates
 BENCH_A = 58.0
 BENCH_SPIN_DEG = 36.0             # it is presented turned, and rights itself as it goes in
@@ -117,12 +146,11 @@ MOTION = {'rmsf': 0.8, 'tau': 50.0, 'cutoff': 15.0, 'modes': 20, 'chi_sd': (8.0,
 APO_DISORDER = {'gain': 1.8, 'settle_from': MLKL_LANDS, 'settled': BIND[1] + 48}
 APO_MODES, APO_FALLOFF = 8, 2.0
 # tether_t (A) and tether_r (rad): the RMS wander a free body is held within, so it stays in the composition.
-MLKL_MOTION = {'tether_t': 7.0, 'tether_r': 0.26, 'bound_fraction': 0.12, 'exposure_frames': 16.0,
+MLKL_MOTION = {'tether_t': 7.0, 'tether_r': 0.26, 'exposure_frames': 16.0,
                'min_gap': 2.26,         # A: the deposited complex's own closest contact, kept as a floor
-               'margin': 0.45,          # A: aimed past the floor, since smoothing returns some of the push
-               'smooth_frames': 7,      # triangle window on the steering correction, so velocity stays smooth
+               'margin': 0.05,          # A: aimed past the floor, since smoothing returns some of the push
                'check_within': 13.0,    # A: atoms near enough at the deposited pose to ever meet
-               'iterations': 10, 'refine_rounds': 8}
+               'reach': 14.0}           # A: pairs this close on a frame are kept in that frame's solve
 MLKL_APPROACH_A = 150.0         # how far out MLKL starts, along the binding direction: off frame
 SUB_MOTION = {'tether_t': 2.2, 'tether_r': 0.5, 'exposure_frames': 10.0, 'bound_fraction': 0.10}
 SUB_APPROACH_A = 26.0           # the substrate drifts in from just outside the cleft
@@ -141,8 +169,10 @@ CAPTIONS = [
 ]
 TIMES = [(16, CUT[0], f'1 s of film ≈ {CLOCK_NS:g} ns'),
          (BIND[0], FRAMES, f'1 s of film ≈ {CLOCK_NS:g} ns')]
-PTR_LOOPS, PTR_CUT, PTR_LINKER = (250, 150), (-250, -140), (-250, 300)
-PTR_MLKL, PTR_SITE = (250, 170), (-240, -160)
+PTR_LOOPS, PTR_CUT, PTR_LINKER = (250, 150), (-190, -140), (-250, 300)
+PTR_MLKL, PTR_SITE = (-400, -60), (170, -260)
+# TEM-1 sits bottom left and MLKL enters top right, so from these beats on the text moves to clear them.
+CAPTIONS_RIGHT_FROM, TIMES_LEFT_FROM = INSERT[0], BIND[0]
 INK = {'dark': (30, 42, 52), 'light': (248, 250, 252)}
 HALO = {'dark': (236, 240, 244), 'light': (8, 20, 28)}
 
@@ -229,9 +259,113 @@ def grow_group(prefix, band=0.3, name='Grow'):
     return ng
 
 
+def product_material(name, rgb, tint=2.2, specular=0.5, roughness=0.38):
+    """The cut product's material: base colour from the 'col' attribute, emission from 'emit' -- but emitting
+    `rgb`, and pulling the base colour the same way as it lights up.
+
+    `look.attr_material` tints emission 40 per cent toward warm white, which is right for a highlight and
+    wrong here: it turned the cut beta-lactam off-white, so the one brightness change in the film read as a
+    blown-out flare rather than as a cut bond. The product now lights up lime and stays lime.
+    """
+    m = look.attr_material(name, roughness=roughness, specular=specular, sheen=0.0)
+    nt = m.node_tree
+    p = nodes_by_type(nt, 'BSDF_PRINCIPLED')
+    lit = color.lin(rgb)
+    for link in list(nt.links):                       # drop the warm-white emission tint
+        if link.to_socket is p.inputs['Emission Color']:
+            nt.links.remove(link)
+    p.inputs['Emission Color'].default_value = (*lit, 1.0)
+    emit = next(n for n in nt.nodes if n.bl_idname == 'ShaderNodeAttribute' and n.attribute_name == 'emit')
+    base = next(n for n in nt.nodes if n.bl_idname == 'ShaderNodeAttribute' and n.attribute_name == 'col')
+    amount = nt.nodes.new('ShaderNodeMath')
+    amount.operation, amount.use_clamp = 'MULTIPLY', True
+    amount.inputs[1].default_value = tint
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    sock = {x.identifier: x for x in mix.inputs}
+    sock['B_Color'].default_value = (*lit, 1.0)
+    nt.links.new(emit.outputs['Fac'], amount.inputs[0])
+    nt.links.new(amount.outputs[0], sock['Factor_Float'])
+    nt.links.new(base.outputs['Color'], sock['A_Color'])
+    nt.links.new(next(x for x in mix.outputs if x.identifier == 'Result_Color'), p.inputs['Base Color'])
+    amount.location, mix.location = (-400, 400), (-200, 300)
+    return m
+
+
+def ride_group(prefix, name='Ride'):
+    """Carry a tube's two ends with the chains they join: vertices move by the location of Start where their
+    path parameter 'u' is 0, by that of End where it is 1, and by the blend between."""
+    ng, g, gin, gout = new_group(prefix + name, [('Start', 'NodeSocketObject', None), ('End', 'NodeSocketObject', None)])
+    I, u = gin.outputs, g.attr('u')
+    offset = g.vec('ADD', g.vec('SCALE', g.loc(I['Start']), scale=g.math('SUBTRACT', 1.0, u)),
+                   g.vec('SCALE', g.loc(I['End']), scale=u))
+    g.put(g.node('GeometryNodeSetPosition', {'Geometry': I['Geometry'], 'Offset': offset}).outputs['Geometry'],
+          gout.inputs['Geometry'])
+    return ng
+
+
+def add_marks(material, frames):
+    """Let a ribbon material take the colour 'mark_col' where 'mark_w' is 1, on a keyed amount: up over
+    frames[0]-[1], held, gone over frames[2]-[3]. Colour only, no emission."""
+    nt = material.node_tree
+    p = nodes_by_type(nt, 'BSDF_PRINCIPLED')
+    base = p.inputs['Base Color'].links[0].from_socket
+    weight, tint = (nt.nodes.new('ShaderNodeAttribute') for _ in range(2))
+    weight.attribute_name, tint.attribute_name = 'mark_w', 'mark_col'
+    amount = nt.nodes.new('ShaderNodeMath')
+    amount.operation, amount.use_clamp = 'MULTIPLY', True
+    for f, v in zip(frames, (0.0, 1.0, 1.0, 0.0)):
+        amount.inputs[1].default_value = v
+        amount.inputs[1].keyframe_insert('default_value', frame=f)
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    sock = {x.identifier: x for x in mix.inputs}
+    nt.links.new(weight.outputs['Fac'], amount.inputs[0])
+    nt.links.new(amount.outputs[0], sock['Factor_Float'])
+    nt.links.new(base, sock['A_Color'])
+    nt.links.new(tint.outputs['Color'], sock['B_Color'])
+    nt.links.new(next(x for x in mix.outputs if x.identifier == 'Result_Color'), p.inputs['Base Color'])
+    return material
+
+
+def mark_attrs(resi, low_end, high_end, low_rgb, high_rgb):
+    """`Ch.end_marks` as the per-atom vector attributes add_marks() reads."""
+    w, c = Ch.end_marks(resi, low_end, high_end, color.lin(low_rgb), color.lin(high_rgb))
+    return {'mark_w': np.repeat(w[:, None], 3, 1), 'mark_col': c}
+
+
+def junction_tube(name, start, end, away_from, rgb, mark_rgb, collection, material, control):
+    """One junction glycine, drawn as a short tube knitting the cassette to its host and coloured from one
+    fold to the other along its length. Grown in on `control` as the cassette seats."""
+    arc, _ = Ch.linker_arc(start, end, away_from, bulge=JUNCTION_BULGE)
+    v, f, u, axis = tube_mesh(arc, JUNCTION_RADIUS)
+    col = np.array(color.lin(rgb[0]))[None] * (1 - u)[:, None] + np.array(color.lin(rgb[1]))[None] * u[:, None]
+    obj = mesh.surface_mesh(name, v, f, {
+        'col': col, 'u': ('FLOAT', u), 'axis': ('FLOAT_VECTOR', axis), 'mark_w': ('FLOAT_VECTOR', np.ones((len(v), 3))),
+        'mark_col': ('FLOAT_VECTOR', np.tile(color.lin(mark_rgb), (len(v), 1)))}, collection)
+    obj.data.materials.append(material)
+    md = obj.modifiers.new('Grow', 'NODES')
+    md.node_group = grow_group(PREFIX)
+    set_modifier_inputs(md, {'Control': control})
+    return obj, arc
+
+
 def ribbon_object(name, table, ss, per_atom, collection, material):
-    """A cartoon ribbon with per-vertex attributes, built in the table's own frame."""
+    """A cartoon ribbon with per-vertex attributes, built in the table's own frame.
+
+    `Ct.cartoon` gives each cross-section its nearest residue's values. That suits a colour, but a displacement
+    then steps halfway between two residues, and a sideways step shears the tube to a hairline. So the vector
+    attributes (mode shapes, the cut's offset) are blended here between the two residues either side."""
     verts, faces, attrs, segs = Ct.cartoon(table, ss, per_atom=per_atom)
+    for s, seg in enumerate(segs):
+        on = attrs['segment'] == s
+        lo = np.floor(attrs['res'][on]).astype(int)
+        hi = np.minimum(lo + 1, len(seg['atoms']) - 1)
+        u = (attrs['res'][on] - lo)[:, None]
+        for key, values in per_atom.items():
+            if key != 'col':
+                at_ca = np.asarray(values)[seg['atoms']]
+                attrs[key][on] = at_ca[lo] * (1 - u) + at_ca[hi] * u
     spec = {'col': attrs['col']}
     for key, value in attrs.items():
         if key != 'col':
@@ -239,6 +373,12 @@ def ribbon_object(name, table, ss, per_atom, collection, material):
     obj = mesh.surface_mesh(name, verts, faces, spec, collection)
     obj.data.materials.append(material)
     return obj, verts, segs
+
+
+def drawn(motion, f):
+    """Atom displacements on frame f (0-based) as a ribbon draws them: the normal modes alone. Side-chain turns
+    (dynamics.displacement adds them) are left out, because no protein here shows its side chains."""
+    return motion['shapes'] @ motion['q'][f]
 
 
 def add_motion(obj, dyn_group, order=0):
@@ -264,38 +404,20 @@ def protein_dynamics(prefix, motion, collection, atoms=False):
     return meshes, atom_group
 
 
-def steer_clear(local, quats, base_loc, obstacle, limits):
-    """Keep a rigid body clear of a moving obstacle, as molanim.particles.keep_clear does for ions: push it
-    away on each frame, then smooth the correction with a triangle window so its velocity stays continuous,
-    and re-check until the smoothed track holds. Returns the corrected per-frame locations."""
-    frames = len(base_loc)
-    win = limits['smooth_frames']
-    kern = np.concatenate([np.arange(1, win + 1), np.arange(win - 1, 0, -1)]).astype(float)
-    kern /= kern.sum()
-    pad = len(kern) // 2
-
-    def smooth(v):
-        return np.stack([np.convolve(np.pad(v[:, c], pad, mode='edge'), kern, mode='valid') for c in range(3)], 1)
-
-    def push(loc, f):
-        rot = np.array(quats[f].to_matrix())
-        out = loc.copy()
-        for _ in range(limits['iterations']):
-            d = np.linalg.norm((local @ rot.T + out)[:, None] - obstacle[f][None], axis=2)
-            i, j = np.unravel_index(np.argmin(d), d.shape)
-            deficit = limits['min_gap'] + limits['margin'] - d[i, j]
-            if deficit <= 0:
-                break
-            away = (local[i] @ rot.T + out) - obstacle[f][j]
-            out = out + away / max(np.linalg.norm(away), 1e-9) * deficit
-        return out
-
-    loc = base_loc + smooth(np.stack([push(base_loc[f], f) - base_loc[f] for f in range(frames)]))
-    for _ in range(limits['refine_rounds']):
-        extra = np.stack([push(loc[f], f) - loc[f] for f in range(frames)])
-        if not np.abs(extra).max() > 1e-6:
-            break
-        loc = loc + smooth(extra) * 1.5          # overshoot slightly: the next round sees what remains
+def steer_clear(shape, base_loc, obstacle, first, limits):
+    """Keep a body clear of a moving obstacle by the smoothest correction that holds the gap on every frame
+    (chimera.clear_path), then close whatever hundredths remain. `shape(f)` and `obstacle(f)` give coordinates
+    on frame f (0-based); frames before `first` (1-based) are left alone."""
+    frames, reach = range(first - 1, len(base_loc)), limits['reach']
+    near = []
+    for f in frames:
+        r = (shape(f) + base_loc[f])[:, None] - obstacle(f)[None]
+        near.append(r[(r ** 2).sum(2) < reach ** 2])
+    fix = Ch.clear_path(near, limits['min_gap'] + limits['margin'])
+    loc = base_loc.copy()
+    for f, t in zip(frames, fix):
+        loc[f] += t
+        loc[f] += Ch.least_shift(shape(f) + loc[f], obstacle(f), limits['min_gap'] + 0.005)
     return loc
 
 
@@ -346,9 +468,9 @@ def build():
     T_mb, rmsd_mb = Ch.fit([bca[a] for a, _ in cassette['pairs']], [mca[b] for _, b in cassette['pairs']])
     host_res = sorted(r for r in hca if r in tem_of)
     T_tem, rmsd_tem = Ch.fit([hca[r] for r in host_res], [mca[tem_of[r]] for r in host_res])
-    fca = Ch.ca_map(St.select(acyl, acyl['resn'] != Ch.SUBSTRATE))
-    lig_res = sorted(set(fca) & set(hca))
-    T_lig, rmsd_lig = Ch.fit([fca[r] for r in lig_res], [hca[r] for r in lig_res])
+    acyl_host = St.select(acyl, acyl['resn'] != Ch.SUBSTRATE)
+    fca, lig_res = Ch.ca_map(acyl_host), Ch.sequence_pairs(acyl_host, host_all)   # by sequence: numbering differs
+    T_lig, rmsd_lig = Ch.fit([fca[a] for a, _ in lig_res], [hca[b] for _, b in lig_res])
 
     mb = {**mb, 'xyz': St.transform(mb['xyz'], T_mb)}
     mlkl = {**mlkl, 'xyz': St.transform(mlkl['xyz'], T_mb)}           # carried across by the same fit
@@ -364,7 +486,9 @@ def build():
     tem_centre, mb_centre, mlkl_centre = host['xyz'].mean(0), mb['xyz'].mean(0), mlkl['xyz'].mean(0)
     assembly = np.vstack([host['xyz'], mb['xyz'], mlkl['xyz']])
     centre = assembly.mean(0)
-    R_stage = stage_matrix(mlkl_centre - tem_centre, site - centre)
+    # The mouth of the active-site cleft is rolled toward the camera, so the push-in can look into it.
+    mouth, _ = Ch.open_direction(core['xyz'].mean(0), host['xyz'])
+    R_stage = stage_matrix(mlkl_centre - tem_centre, mouth)
     Tm = np.eye(4)
     Tm[:3, :3], Tm[:3, 3] = R_stage, -R_stage @ centre
     mb = {**mb, 'xyz': St.transform(mb['xyz'], Tm)}
@@ -374,6 +498,7 @@ def build():
     hca, bca = Ch.ca_map(host), Ch.ca_map(mb)
     site = host['xyz'][(host['resi'] == Ch.NUCLEOPHILE) & (host['name'] == 'OG')][0]
     tem_centre, mb_centre, mlkl_centre = host['xyz'].mean(0), mb['xyz'].mean(0), mlkl['xyz'].mean(0)
+    mouth = R_stage @ mouth
 
     # ------------------------------------------------------------------ local frames (each body is an object)
     mb_local = mb['xyz'] - mb_centre
@@ -397,7 +522,6 @@ def build():
     motion_mlkl = body_motion(29, mlkl, mlkl_local, times, rate)
     dyn_mb_mesh, _ = protein_dynamics(PREFIX + 'Mb', motion_mb, col_rig)
     dyn_tem_mesh, dyn_tem_atoms = protein_dynamics(PREFIX + 'Tem', motion_tem, col_rig, atoms=True)
-    dyn_mlkl_mesh, _ = protein_dynamics(PREFIX + 'Mlkl', motion_mlkl, col_rig)
 
     # ------------------------------------------------------------------ controllers and camera
     camera = bpy.data.objects.new(PREFIX + 'Camera', bpy.data.cameras.new(PREFIX + 'Camera'))
@@ -409,6 +533,7 @@ def build():
     ctl_grow = SC.empty(PREFIX + 'Ctl_Grow', col_rig)       # x: how much of the cp linker is drawn
     ctl_fade = SC.empty(PREFIX + 'Ctl_Fade', col_rig)       # x: TEM-1's opacity
     ctl_site = SC.empty(PREFIX + 'Ctl_Site', col_rig)       # x: active site revealed, y: the product's glow
+    ctl_join = SC.empty(PREFIX + 'Ctl_Join', col_rig)       # x: how much of the two junctions is drawn
     ctl_morph = SC.empty(PREFIX + 'Ctl_Morph', col_rig)     # y: intact -> cleaved
     ctl_none = SC.empty(PREFIX + 'Ctl_None', col_rig)       # held at zero: cuts this film does not use
 
@@ -422,17 +547,22 @@ def build():
 
     def dist(v):
         return fit_d if v == 'fit' else fit_d * v[1] if isinstance(v, tuple) else float(v)
-    points = {'bench': bench_loc, 'stage': np.zeros(3), 'site': site}
+    points = {'bench': bench_loc, 'join': bench_loc, 'carry': 0.5 * (bench_loc + tem_centre),
+              'knit': np.mean([hca[Ch.INSERTION_RESIDUE - 1], hca[Ch.INSERTION_RESIDUE + 1],
+                               bca[Ch.CUT_AFTER], bca[Ch.CUT_AFTER + 1]], axis=0), 'stage': np.zeros(3), 'site': site}
+    points['follow'] = 0.5 * (points['carry'] + points['knit'])
+    points = {k: v + np.array(AIM_SHIFT.get(k, (0.0, 0.0, 0.0))) for k, v in points.items()}
     path = TL.camera_path([(f, a, dist(d), az, el, lens) for f, a, d, az, el, lens in CAMERA], points, FRAMES)
     rig.bake_camera(camera, aim, path, APERTURE_RATIO, clip=(0.5, 20 * fit_d))
 
     # ------------------------------------------------------------------ TEM-1: the stage anchor
     tem_ss = Ct.secondary_structure(hx_lines, host)
     tem_col = color.shade(rng, TEM_RGB, len(host['name']), 0.18, 1.0)
-    tem_mat = look.ribbon_material(PREFIX + 'TemMat', alpha='alpha')
+    tem_mat = add_marks(look.ribbon_material(PREFIX + 'TemMat', alpha='alpha'), MARKS)
+    tem_marks = mark_attrs(host['resi'], Ch.INSERTION_RESIDUE - 1, Ch.INSERTION_RESIDUE + 1, *PAIR_RGB)
     tem_obj, tem_verts, tem_segs = ribbon_object(
         PREFIX + 'Tem1', {**host, 'xyz': tem_local}, tem_ss,
-        {'col': tem_col, **{f'm{k}': motion_tem['shapes'][:, :, k] for k in range(motion_tem['q'].shape[1])}},
+        {'col': tem_col, **tem_marks, **{f'm{k}': motion_tem['shapes'][:, :, k] for k in range(motion_tem['q'].shape[1])}},
         col_main, tem_mat)
     tem_obj.location = tem_centre
     md = tem_obj.modifiers.new('Fade', 'NODES')
@@ -446,11 +576,12 @@ def build():
     mb_table = {**mb, 'xyz': mb_local, 'chain': mb_chains}
     cut_off = Ch.cut_offsets(mb['resi'], mb_local, Ch.CUT_AFTER, np.zeros(3), **CUT_OPEN)
     mb_col = color.shade(rng, MONO_RGB, len(mb['name']), 0.18, 1.0)
-    mb_mat = look.ribbon_material(PREFIX + 'MonoMat')
+    mb_mat = add_marks(look.ribbon_material(PREFIX + 'MonoMat'), MARKS)
+    mb_marks = mark_attrs(mb['resi'], Ch.CUT_AFTER, Ch.CUT_AFTER + 1, *PAIR_RGB[::-1])
     n_mb_modes = motion_mb['q'].shape[1]
     mb_obj, mb_verts, mb_segs = ribbon_object(
         PREFIX + 'Monobody', mb_table, mb_ss,
-        {'col': mb_col, 'dilate': cut_off,
+        {'col': mb_col, 'dilate': cut_off, **mb_marks,
          **{f'm{k}': motion_mb['shapes'][:, :, k] for k in range(n_mb_modes)}},
         col_main, mb_mat)
     offset_ng = groups.offset_by(PREFIX, 'dilate')
@@ -460,7 +591,11 @@ def build():
     add_motion(mb_obj, dyn_mb_mesh)
 
     # The cp linker joins the original termini (residues 10 and 98) and rides with the cassette ever after.
-    arc, _ = Ch.linker_arc(bca[Ch.MB_RANGE[1]] - mb_centre, bca[Ch.MB_RANGE[0]] - mb_centre,
+    # It is drawn in from the old N-terminus (residue 10) to the old C-terminus (residue 98), the director's
+    # call. Note that along the permuted chain the covalent direction is the other way: the construct runs
+    # 71..98 -> linker -> 10..70, so the linker is synthesised from 98 to 10. Swap these two arguments to
+    # draw it that way instead; nothing else depends on the direction.
+    arc, _ = Ch.linker_arc(bca[Ch.MB_RANGE[0]] - mb_centre, bca[Ch.MB_RANGE[1]] - mb_centre,
                            np.zeros(3), bulge=LINKER_BULGE)
     lv, lf, lu, laxis = tube_mesh(arc, LINKER_RADIUS)
     link_obj = mesh.surface_mesh(PREFIX + 'CpLinker', lv, lf, {
@@ -478,9 +613,33 @@ def build():
     mb_loc = (bench_loc[None] * (1 - travel)[:, None] + mb_centre[None] * travel[:, None]
               + bow[None] * np.sin(np.pi * travel)[:, None])
     q_bench, q_home = Matrix(R_bench.tolist()).to_quaternion(), Quaternion((1.0, 0.0, 0.0, 0.0))
-    mb_quat = [q_bench.slerp(q_home, float(u)) for u in travel]
+    # Turn the barrel so the two old termini, and the arc that joins them, face the camera while the linker is
+    # drawn in; then turn back before the cassette travels. Measured against the camera at mid-grow, not
+    # guessed: at the bench pose the arc points away from the lens (dot +0.9) and the join happens unseen.
+    show_at = (LINK_GROWS[0] + LINK_GROWS[1]) // 2
+    _, eye, look_at, _, _ = path[show_at - 1]
+    R_show = Ch._rotation_between(R_bench @ Ch._unit(arc[len(arc) // 2]), Ch._unit(eye - look_at))
+    q_show = Matrix((R_show @ R_bench).tolist()).to_quaternion()
+    present = track(FRAMES, [(1, 0.0), (SHOWS_LINKER[0], 0.0), (SHOWS_LINKER[1], 1.0),
+                             (SHOWS_LINKER[2], 1.0), (SHOWS_LINKER[3], 0.0), (FRAMES, 0.0)])
+    mb_quat = [q_bench.slerp(q_show, float(p)).slerp(q_home, float(u)) for p, u in zip(present, travel)]
     key_rigid(mb_obj, mb_loc, mb_quat)
     mb_rot = np.stack([np.array(q.to_matrix()) for q in mb_quat])
+
+    # The two junction glycines: Guo's rule deletes E197 and puts one glycine on each side, so the chain runs
+    # host -> cassette -> host without a break. Drawing them is what makes the insertion read as an insertion
+    # rather than as a domain parked beside the enzyme. They knit together as the cassette seats, and they
+    # ride on TEM-1, which never moves; by then the cassette is home too.
+    join_mat = add_marks(look.ribbon_material(PREFIX + 'JoinMat'), MARKS)
+    junctions, join_arcs = [], []
+    for k, (a, b) in enumerate(((hca[Ch.INSERTION_RESIDUE - 1], bca[Ch.CUT_AFTER + 1]),
+                                (bca[Ch.CUT_AFTER], hca[Ch.INSERTION_RESIDUE + 1]))):
+        rgb = JUNCTION_RGB if k == 0 else JUNCTION_RGB[::-1]
+        obj, j_arc = junction_tube(f'{PREFIX}Junction{k + 1}', a - tem_centre, b - tem_centre,
+                                   -tem_centre, rgb, PAIR_RGB[k], col_main, join_mat, ctl_join)
+        obj.parent = tem_obj
+        junctions.append(obj)
+        join_arcs.append(j_arc + tem_centre)
 
     # ------------------------------------------------------------------ MLKL: it travels, nothing else does
     cut_amount = track(FRAMES, [(1, 0.0), (CUT_OPENS[0], 0.0), (CUT_OPENS[1], 1.0),
@@ -488,14 +647,37 @@ def build():
 
     def mb_world(f):
         """Every monobody atom's world position on frame f (0-based), exactly as the scene builds it."""
-        local = mb_local + cut_off * cut_amount[f] + D.displacement(motion_mb, mb_local, f)
+        local = mb_local + cut_off * cut_amount[f] + drawn(motion_mb, f)
         return local @ mb_rot[f].T + mb_loc[f]
 
-    face = np.isin(mb['resi'], facts['epitope_measured'])
-    ref_face = mb_local[face] @ mb_rot[-1].T + mb_loc[-1]
+    # Both folds breathe, so each junction's ends follow the two CA atoms they are attached to; a tube fixed in
+    # the deposited position would leave visible gaps in the close-up.
+    ride_ng = ride_group(PREFIX)
+    ca_of = lambda t, r: int(np.nonzero((t['resi'] == r) & (t['name'] == 'CA'))[0][0])
+    tem_ends = {r: ca_of(host, r) for r in (Ch.INSERTION_RESIDUE - 1, Ch.INSERTION_RESIDUE + 1)}
+    mb_ends = {r: ca_of(mb, r) for r in (Ch.CUT_AFTER, Ch.CUT_AFTER + 1)}
+    end_shift = {('tem', r): np.stack([drawn(motion_tem, f)[i] for f in range(FRAMES)]) for r, i in tem_ends.items()}
+    mb_track = {r: np.stack([mb_world(f)[i] for f in range(FRAMES)]) for r, i in mb_ends.items()}
+    end_shift.update({('mb', r): mb_track[r] - bca[r] for r in mb_ends})
+    end_ctl = {}
+    for (body, r), shift_ in end_shift.items():
+        end_ctl[body, r] = SC.empty(f'{PREFIX}Ctl_End_{body}{r}', col_rig)
+        for axis in range(3):
+            bake(end_ctl[body, r], shift_[:, axis], axis)
+    for obj, start_end in zip(junctions, ((('tem', Ch.INSERTION_RESIDUE - 1), ('mb', Ch.CUT_AFTER + 1)),
+                                          (('mb', Ch.CUT_AFTER), ('tem', Ch.INSERTION_RESIDUE + 1)))):
+        md = obj.modifiers.new('Ride', 'NODES')
+        md.node_group = ride_ng
+        set_modifier_inputs(md, {'Start': end_ctl[start_end[0]], 'End': end_ctl[start_end[1]]})
+    junction_span = [np.linalg.norm(mb_track[m][JOINS[1]:] - (hca[t] + end_shift['tem', t][JOINS[1]:]), axis=1)
+                     for t, m in ((Ch.INSERTION_RESIDUE - 1, Ch.CUT_AFTER + 1),
+                                  (Ch.INSERTION_RESIDUE + 1, Ch.CUT_AFTER))]
+
     bind_dir = Ch._unit(mlkl_centre - mb_centre)
+    lift, lift_gap = Ch.lift_direction(mlkl['xyz'], mb['xyz'], bind_dir)
     start = mlkl_centre + bind_dir * MLKL_APPROACH_A
-    approach, progress = Ch.approach_track(start, mlkl_centre, FRAMES, MLKL_LANDS)
+    _, progress = Ch.approach_track(start, mlkl_centre, FRAMES, MLKL_LANDS, MLKL_LEAVES)
+    approach = Ch.docking_path(start, mlkl_centre, lift, progress)
     _, semi = D.ellipsoid(mlkl_local)
     r_h = D.hydrodynamic_radius(mlkl_local)
     D_t, D_r_axes = D.perrin(semi, 310.0)
@@ -503,24 +685,32 @@ def build():
     shift, turn = D.rigid_brownian(np.random.default_rng(11), times, rate * MLKL_MOTION['exposure_frames'],
                                    D_t, D_r, MLKL_MOTION['tether_t'], MLKL_MOTION['tether_r'],
                                    shutter='triangle')
-    damp = (1 - progress) + MLKL_MOTION['bound_fraction'] * progress
 
-    contact = np.linalg.norm(mlkl['xyz'][:, None] - mb['xyz'][None], axis=2)
+    # Once seated, MLKL's binding face moves with the monobody's: it carries the monobody's own mode shapes,
+    # fading into MLKL's own modes away from the interface, so the deposited contacts hold as both breathe.
+    weight_face, carried = Ch.shared_face(mlkl['xyz'], mb['xyz'], motion_mb['shapes'])
+    held = np.clip((progress - 0.8) / 0.2, 0.0, 1.0)
+    held = held * held * (3 - 2 * held)
+    motion_mlkl = {**motion_mlkl,
+                   'shapes': np.concatenate([motion_mlkl['shapes'] * (1 - weight_face)[:, None, None], carried],
+                                            axis=2),
+                   'q': np.hstack([motion_mlkl['q'], motion_mb['q'] * held[:, None]])}
+    dyn_mlkl_mesh, _ = protein_dynamics(PREFIX + 'Mlkl', motion_mlkl, col_rig)
+
+    contact = Ch.pair_distances(mlkl['xyz'], mb['xyz'])
     near_mlkl = np.nonzero(contact.min(1) < MLKL_MOTION['check_within'])[0]
     near_mb = np.nonzero(contact.min(0) < MLKL_MOTION['check_within'])[0]
-    local_mlkl = mlkl_local[near_mlkl]
+    base_loc = approach + shift * (1 - progress)[:, None]
+    mlkl_quat = [Matrix(D.rotation_matrix(turn[f] * (1 - progress[f])).tolist()).to_quaternion()
+                 for f in range(FRAMES)]
+    mlkl_rot = np.stack([np.array(q.to_matrix()) for q in mlkl_quat])
 
-    mb_frames, base_loc, mlkl_quat = [], np.zeros((FRAMES, 3)), []
-    for f in range(FRAMES):
-        moved = mb_world(f)
-        mb_frames.append(moved[near_mb])
-        R_ride, _t = St.kabsch(ref_face, moved[face])
-        ride = R_ride @ (mlkl_centre - ref_face.mean(0)) + moved[face].mean(0)
-        u = float(progress[f])
-        base_loc[f] = (approach[f] + shift[f]) * (1 - u) + ride * u
-        q_free = Matrix(D.rotation_matrix(turn[f] * damp[f]).tolist()).to_quaternion()
-        mlkl_quat.append(q_free.slerp(Matrix(R_ride.tolist()).to_quaternion(), u))
-    mlkl_loc = steer_clear(local_mlkl, mlkl_quat, base_loc, mb_frames, MLKL_MOTION)
+    def mlkl_shape(f):
+        """Every MLKL atom on frame f (0-based) as drawn, relative to the object's origin."""
+        return (mlkl_local + drawn(motion_mlkl, f)) @ mlkl_rot[f].T
+
+    mlkl_loc = steer_clear(lambda f: mlkl_shape(f)[near_mlkl], base_loc, lambda f: mb_world(f)[near_mb],
+                           MLKL_LEAVES, MLKL_MOTION)
 
     mlkl_ss = Ct.secondary_structure(cx_lines, mlkl)
     mlkl_col = color.shade(rng, MLKL_RGB, len(mlkl['name']), 0.18, 1.0)
@@ -562,21 +752,22 @@ def build():
     n_sub = len(core['name'])
     sub_colour = color.shade(rng, SUB_RGB, n_sub, 0.22, 1.0)
     sub_ng = groups.molecule(PREFIX, None, 0.0, BALL_SCALE, STICK_RADIUS, name='Substrate', space='RELATIVE')
+    sub_mat = product_material(PREFIX + 'Product', GLOW_RGB, specular=0.28, roughness=0.5)
     sub_obj = mesh.points_mesh(PREFIX + 'Substrate', intact - sub_centre, core_edges, {
         'vdw': ('FLOAT', St.radii(core['element'])), 'role': ('FLOAT', np.ones(n_sub)),
         'ball': ('FLOAT', np.ones(n_sub)), 'stick_w': ('FLOAT', np.ones(n_sub)),
         'dilate': ('FLOAT_VECTOR', core['xyz'] - intact),              # intact -> cleaved, on Path Control.y
         'g0': ('FLOAT', np.zeros(n_sub)), 'g1': ('FLOAT', np.ones(n_sub)), 'g2': ('FLOAT', np.zeros(n_sub)),
         'col_ctx': ('FLOAT_COLOR', sub_colour), 'col_hi': ('FLOAT_COLOR', sub_colour),
-        'emit_w': ('FLOAT', 2.6 * np.ones(n_sub)), 'glow_w': ('FLOAT', np.zeros(n_sub))}, col_main)
+        'emit_w': ('FLOAT', 0.35 * np.ones(n_sub)), 'glow_w': ('FLOAT', np.zeros(n_sub))}, col_main)
     md = sub_obj.modifiers.new('Atoms', 'NODES')
     md.node_group = sub_ng
-    set_modifier_inputs(md, {'Material': atom_mat, 'Camera': camera, 'Target': target, 'Slab': target,
+    set_modifier_inputs(md, {'Material': sub_mat, 'Camera': camera, 'Target': target, 'Slab': target,
                              'Cut': ctl_none, 'Look': ctl_site, 'Path Control': ctl_morph, 'Cut Enable': 0.0})
 
-    sub_dir = Ch._unit(sub_centre - tem_centre)
+    sub_dir = mouth                                    # in through the open side of the cleft
     sub_track, sub_progress = Ch.approach_track(sub_centre + sub_dir * SUB_APPROACH_A, sub_centre,
-                                                FRAMES, SUB_LANDS)
+                                                FRAMES, SUB_LANDS, SUB_LEAVES)
     _, sub_semi = D.ellipsoid(intact - sub_centre)
     sub_Dt, sub_Dr = D.perrin(sub_semi, 310.0)
     sub_shift, sub_turn = D.rigid_brownian(np.random.default_rng(23), times,
@@ -592,6 +783,7 @@ def build():
     # ------------------------------------------------------------------ choreography
     bake(ctl_cut, cut_amount, 1)
     bake(ctl_grow, track(FRAMES, [(1, 0.0), (LINK_GROWS[0], 0.0), (LINK_GROWS[1], 1.0), (FRAMES, 1.0)]), 0)
+    bake(ctl_join, track(FRAMES, [(1, 0.0), (JOINS[0], 0.0), (JOINS[1], 1.0), (FRAMES, 1.0)]), 0)
     bake(ctl_fade, track(FRAMES, [(1, 0.0), (TEM_FADES[0], 0.0), (TEM_FADES[1], 1.0), (FRAMES, 1.0)]), 0)
     bake(ctl_site, track(FRAMES, [(1, 0.0), (SITE_SHOWS[0], 0.0), (SITE_SHOWS[1], 1.0), (FRAMES, 1.0)]), 0)
     glow_track = track(FRAMES, [(1, 0.0), (CLEAVES[0] + 6, 0.0), (CLEAVES[1], 1.0), (FRAMES, 1.0)])
@@ -599,7 +791,7 @@ def build():
     bake(ctl_morph, track(FRAMES, [(1, 0.0), (CLEAVES[0], 0.0), (CLEAVES[1], 1.0), (FRAMES, 1.0)]), 1)
 
     glow = bpy.data.objects.new(PREFIX + 'Glow', bpy.data.lights.new(PREFIX + 'Glow', 'POINT'))
-    glow.data.color, glow.data.shadow_soft_size = color.lin(GLOW_RGB), 5.0
+    glow.data.color, glow.data.shadow_soft_size = color.lin(GLOW_RGB), 3.0
     glow.location = sub_centre
     col_rig.objects.link(glow)
     SC.keys(glow.data, 'energy', [(f + 1, float(v) * GLOW_LIGHT[0]) for f, v in enumerate(glow_track)])
@@ -617,13 +809,17 @@ def build():
 
     # ------------------------------------------------------------------ labels
     cut_point = 0.5 * (bca[Ch.CUT_AFTER] + bca[Ch.CUT_AFTER + 1])
-    anchors = {'loops': np.array([bca[r] for r in facts['epitope_measured']]).mean(0) - mb_centre + bench_loc,
-               'cut': cut_point - mb_centre + bench_loc,
-               'linker': arc[len(arc) // 2] + bench_loc,
-               'mlkl': mlkl_centre, 'site': site}
+    def ride(point):
+        """A point of the monobody's own frame, in the world on every frame."""
+        return np.einsum('fij,j->fi', mb_rot, point) + mb_loc
+
+    anchors = {'loops': ride(np.array([bca[r] for r in facts['epitope_measured']]).mean(0) - mb_centre),
+               'cut': ride(cut_point - mb_centre), 'linker': ride(arc[len(arc) // 2]),
+               'mlkl': mlkl_loc, 'site': site}
     spec = {'ink': INK, 'halo': HALO, 'shot_ink': [(1, 'light')],
             'captions': list(CAPTIONS),
             'times': list(TIMES),
+            'captions_right_from': CAPTIONS_RIGHT_FROM, 'tags_left_from': TIMES_LEFT_FROM,
             'pointers': [(40, MONO[1], 'loops', 'BC · DE · FG loops', PTR_LOOPS),
                          (CUT[0] + 24, CUT[1], 'cut', 'G71', PTR_CUT),
                          (LINK[0] + 24, INSERT[0], 'linker', '18-residue cp linker', PTR_LINKER),
@@ -641,7 +837,7 @@ def build():
 
     def window_motion(a, b):
         """Backbone RMSF of the epitope loops and of the rest of the fold over frames a..b (1-based)."""
-        d = np.stack([D.displacement(motion_mb, mb_local, f) for f in range(a - 1, b)])
+        d = np.stack([drawn(motion_mb, f) for f in range(a - 1, b)])
         r = np.sqrt(((d - d.mean(0)) ** 2).sum(2).mean(0))
         on = np.isin(mb['resi'], loops) & back
         return {'gain': round(float(envelope[a - 1:b].mean()), 2),
@@ -649,19 +845,22 @@ def build():
                 'fold_rmsf_A': round(float(np.median(r[~np.isin(mb['resi'], loops) & back])), 2)}
 
     def mlkl_gap(f):
-        rot = np.array(mlkl_quat[f - 1].to_matrix())
-        here = mlkl_local @ rot.T + mlkl_loc[f - 1]
-        return float(np.linalg.norm(here[:, None] - mb_world(f - 1)[None], axis=2).min())
+        return float(Ch.pair_distances(mlkl_shape(f - 1) + mlkl_loc[f - 1], mb_world(f - 1)).min())
 
-    swept = {f: mlkl_gap(f) for f in range(BIND[0], FRAMES + 1)}
+    swept = {f: mlkl_gap(f) for f in range(MLKL_LEAVES, FRAMES + 1)}
     worst_f = min(swept, key=swept.get)
     steps = np.linalg.norm(np.diff(mlkl_loc, axis=0), axis=1)
 
     # Does the cassette cross the body of TEM-1 on its way in?
-    travel_gap = min(float(np.linalg.norm(mb_world(f)[:, None] - (tem_local + tem_centre)[None], axis=2).min())
-                     for f in range(TRAVELS[0] - 1, TRAVELS[1] + 1, 4))
+    travel_gap = min(float(Ch.pair_distances(mb_world(f), host['xyz'] + drawn(motion_tem, f)).min())
+                     for f in range(TRAVELS[0] - 1, TRAVELS[1] + 1, 2))
     link_world = np.array([laxis @ mb_rot[f].T + mb_loc[f] for f in range(TRAVELS[1] - 1, FRAMES, 16)])
-    thermal = np.stack([D.displacement(motion_mb, mb_local, f) for f in range(0, FRAMES, 12)])
+    # Does turning the barrel actually bring the join to the lens? -1 is straight at the camera.
+    _, eye_s, look_s, _, _ = path[show_at - 1]
+    to_eye = Ch._unit(eye_s - look_s)
+    arc_dot_before = float(Ch._unit(R_bench @ Ch._unit(arc[len(arc) // 2])) @ to_eye)
+    arc_dot_shown = float(Ch._unit(mb_rot[show_at - 1] @ Ch._unit(arc[len(arc) // 2])) @ to_eye)
+    thermal = np.stack([drawn(motion_mb, f) for f in range(0, FRAMES, 12)])
 
     return {
         'blender': bpy.app.version_string, 'scene': scene.name, 'frames': FRAMES, 'fps': FPS,
@@ -699,7 +898,30 @@ def build():
                 - (mb_local + cut_off)[(mb['resi'] == Ch.CUT_AFTER + 1) & (mb['name'] == 'CA')][0])), 2),
             'bond_strain_away_from_cut_A': round(Ch.max_bond_strain(mb_local, cut_off, mb_edges[~at_cut]), 2),
             'max_atom_move_A': round(float(np.linalg.norm(cut_off, axis=1).max()), 2)},
+        'junctions_A': {'tem1_196_to_mb_71': round(float(np.linalg.norm(hca[Ch.INSERTION_RESIDUE - 1]
+                                                                        - bca[Ch.CUT_AFTER + 1])), 1),
+                        'mb_70_to_tem1_198': round(float(np.linalg.norm(bca[Ch.CUT_AFTER]
+                                                                        - hca[Ch.INSERTION_RESIDUE + 1])), 1),
+                        'moving_span_max': [round(float(d.max()), 1) for d in junction_span],
+                        'one_glycine_reach_A': Ch.GLYCINE_REACH_A,
+                        'drawn_from_frame': JOINS[0]},
+        'presentation': {'linker_shown_frames': [SHOWS_LINKER[0], SHOWS_LINKER[3]],
+                         'arc_to_camera_before': round(arc_dot_before, 2),
+                         'arc_to_camera_shown': round(arc_dot_shown, 2)},
         'cp_linker': {'span_A': round(float(np.linalg.norm(arc[-1] - arc[0])), 1),
+                      'drawn_from': f'residue {Ch.MB_RANGE[0]} (old N) to {Ch.MB_RANGE[1]} (old C)',
+                      'drawn_over_frames': list(LINK_GROWS),
+                      # The drawn arc must start and end on the termini it claims to join.
+                      'start_to_resi_%d_A' % Ch.MB_RANGE[0]: round(float(np.linalg.norm(
+                          arc[0] - (bca[Ch.MB_RANGE[0]] - mb_centre))), 2),
+                      'end_to_resi_%d_A' % Ch.MB_RANGE[1]: round(float(np.linalg.norm(
+                          arc[-1] - (bca[Ch.MB_RANGE[1]] - mb_centre))), 2),
+                      # And the model it stands for must have no break across that span.
+                      'model_chain_breaks': Ch.chain_gaps(model, cassette['head_model'][1],
+                                                          cassette['tail_model'][0]),
+                      'model_contour_A': round(sum(float(np.linalg.norm(mca[r + 1] - mca[r]))
+                                                   for r in range(cassette['head_model'][1],
+                                                                  cassette['tail_model'][0])), 1),
                       'contour_A': round(Ch.contour_length(arc), 1),
                       'residues_by_span_rule': facts['linker_residues_by_rule'],
                       'residues_used': Ch.CP_LINKER_RESIDUES,
@@ -716,6 +938,10 @@ def build():
                                 'at_landing_A': round(mlkl_gap(MLKL_LANDS), 2),
                                 'at_end_A': round(mlkl_gap(FRAMES), 2),
                                 'floor_A': MLKL_MOTION['min_gap']},
+                        'face_atoms_shared': int((weight_face > 0.5).sum()),
+                        'lift_off': {'closest_A': round(lift_gap, 2), 'from_line_of_centres_deg': round(
+                            math.degrees(math.acos(float(np.clip(lift @ bind_dir, -1, 1)))), 0)},
+                        'largest_correction_A': round(float(np.linalg.norm(mlkl_loc - base_loc, axis=1).max()), 2),
                         'step_A': {'median': round(float(np.median(steps)), 3),
                                    'max': round(float(steps.max()), 3),
                                    'max_after_docking': round(float(steps[MLKL_LANDS:].max()), 3)}},

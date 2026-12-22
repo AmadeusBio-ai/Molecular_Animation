@@ -71,6 +71,11 @@
   moment it appears, and the **four catalytic residues (S70, K73, S130, E166) show their side chains
   as sticks**, and only they. No other side chain is ever drawn, and the rest of TEM-1 stays a ribbon
   behind them, so the active site is the only place in the film with atomic detail.
+- **The monobody turns to present the join.** At the bench pose the old termini, and the arc that joins
+  them, face away from the lens (measured: the arc's outward normal dots −0.8 with the direction to the
+  camera), so the first cut drew the linker hidden behind the barrel. The monobody now turns to bring the
+  join to the camera (dot +1.0) while the linker is drawn, and turns back before it travels. The turn is
+  presentation, not motion of the molecule, and `record.md` says so.
 - **Loop motion: floppy apo, settled holo.** Mb27's three binding loops — BC (32, 34, 36, 37, 39),
   DE (55, 56, 57) and FG (81, 83–87) — carry raised thermal amplitude for the whole film until MLKL
   seats, then ease down to **the same amplitude as the rest of the fold**: they stop standing out,
@@ -80,15 +85,22 @@
   target holds them. Same `APO_DISORDER` device as the previous film, applied to the named epitope
   loops rather than the whole domain, and illustrative (stated in `record.md`). The record reports measured loop
   RMSF in both windows, as the previous film did.
+- **The insertion is shown by matching colours and a close-up** (the director's choice, 2026-12-22). The two
+  ends that will join share a colour: TEM-1's 196 with Mb27's 71 in violet, Mb27's 70 with TEM-1's 198 in pale
+  yellow, four residues on each side and the junction glycine between them. Mb27's ends take their colour at
+  the cut and TEM-1's as it appears. The camera closes on the 197 loop while the junctions knit, then pulls
+  back for MLKL as the colours drain to orange and blue. The colours are unlit and are a reading aid, not a
+  property of the residues; `record.md` says so.
 - **How MLKL enters.** Its seated position is fixed by the superposition; the approach runs that
   backwards. MLKL starts ~150 Å out along the binding direction, off frame, and comes in on a
   smootherstep track carrying **full rigid-body Brownian motion** from its own Perrin friction, as
   the previous film's ligand did — tethered so it stays in the composition, and seated a few frames
   before the beat ends. **The chimera does not move to meet it**: it is the stage anchor, the camera
   never recentres on MLKL, and only MLKL travels.
-- **Nothing interpenetrates.** Once seated, MLKL rides on the monobody's own motion by a per-frame
-  rigid fit, so the deposited interface is never deformed, and a steering correction keeps a minimum
-  gap while the loops are still moving beneath it. The gap is swept on **every** frame from the
+- **Nothing interpenetrates.** Once seated, MLKL's binding face carries the monobody's own motion,
+  fading into MLKL's own away from the interface, so the two faces move as one and the deposited contacts
+  hold while both proteins breathe (two independently moving faces collided); a steering correction keeps
+  a minimum gap on the way in. The gap is swept on **every** frame from the
   start of the approach to the end of the film and reported against the deposited complex's own
   closest contact, as the previous film did.
 - **Look:** carried over from the delivered ATOM film — dark field (near-black blue-grey), cartoon
@@ -100,8 +112,9 @@
   | TEM-1 β-lactamase | **orange** — `#D67626` to `#F6B066` |
   | The cp linker | red, `#BA483E` to `#E07466`, as in the papers' figures. The 197 junctions are single glycines, not linkers, and are not coloured red |
   | MLKL | **teal** — `#1E7A74` to `#6FC6BE`. Chosen from five cool candidates as the furthest from the monobody blue; sea green was rejected because green becomes the meaning of "cleaved" at the glow beat |
+  | The paired ends at the insertion | **violet** `#9E5CEC` (196 and 71) and **pale yellow** `#FFE880` (70 and 198), unlit, from the cut until the close-up ends |
   | Substrate, before cleavage | **dull green** — `#4E7A52` to `#7D9E80`: desaturated and unlit, so it sits quietly in the active site with no emission |
-  | The cut product | **the same green, now glowing** — `#5CD46A` to `#A8F0A8`, with emission and bloom. One hue, two states: the substrate does not change colour, it lights up, so the glow alone carries the event |
+  | The cut product | **lime, lit** — `#4ACD48`, with emission, a lime point light and bloom. The first cut (2026-12-22) kept one hue for both states, so the product only lit up; on the frames the director found it read as off-white, because `attr_material` tints emission 40 per cent toward warm white and the pale base pinned the green channel. The product now **changes colour as well as lighting up**: a project-local material pulls the base to lime as the emission rises. This is a departure from "one hue, two states" and `record.md` must say so |
   | S70, K73, S130, E166 | picked out of the orange ribbon at the push-in |
 
 ## Deliverables
@@ -126,12 +139,12 @@
 - **1FQG's host carries the E166N mutation**, which is how the acyl-enzyme was trapped for
   crystallography. Only the ligand's coordinates are used; the TEM-1 on screen is wild-type 1BTL,
   with E166 intact.
-- **The cleavage is the payoff, so the camera goes to it.** The film's one push-in happens here: the
+- **The cleavage is the payoff, so the camera goes to it.** The film's deepest push-in happens here: the
   last beat leaves the whole-complex framing and moves into the active site, so the ring opening is
   the largest thing on screen rather than a few atoms moving inside an orange ribbon. **The product glows
   once the bond breaks** — emission and bloom on the cut fragments, carrying the film's single
-  brightness change, as the chromophore did in the previous film. Everything before this beat keeps
-  both domains in frame.
+  brightness change, as the chromophore did in the previous film. Before this beat, both domains stay in
+  frame except in the short close-up on the 197 loop.
 - **The glow is a reading convention, not the assay's photophysics.** It says "this bond is now cut",
   which is what the film is about. It is not CCF4-AM, whose cleavage shifts emission from green to
   blue, nor CENTA, which is chromogenic and does not emit at all. Nothing on screen says so — the
@@ -164,11 +177,13 @@
   state it as a known limit, and anyone quoting a frame from these beats needs that caveat with it.
 - **Mb27 residues 1–9 are unlocated in 7JW7** (REMARK 465), and residues 1–5 are a crystallisation
   leader that the wet-lab cassette drops. The film shows residues 10–98.
-- **The junctions are one glycine each, not linkers.** Guo's rule deletes E197 and puts a single
-  glycine on each side, and the Boltz-2 model builds exactly that (model 172/173 and 284/285), so
-  the chain is continuous and no gap has to be bridged. The red linker colour therefore marks the
-  **cp linker only**; the two junction glycines are not drawn as linkers, because calling them
-  linkers would misstate the construct.
+- **The junctions are one glycine each, not linkers — and they are drawn.** Guo's rule deletes E197
+  and puts a single glycine on each side, and the Boltz-2 model builds exactly that (model 172/173 and
+  284/285), so the chain is continuous and no gap has to be bridged. The first cut drew nothing there, and
+  the cassette read as a domain parked beside the enzyme rather than inserted into it. Each junction is now
+  a short tube, knitted in as the cassette seats, coloured **from the host's orange to the monobody's blue
+  along its length** — never the linker's red, because calling them linkers would misstate the construct.
+  Measured at build: 4.3 Å and 5.5 Å between the CA atoms they join, both inside one glycine's 7.6 Å reach.
 - **MLKL's pseudokinase domain alone cannot execute necroptosis** — the film shows a binding event,
   not a cell-death event, and should not imply one.
 - Mb27's *K*d for MLKL is 75 ± 14 nM, measured on the **unpermuted** monobody; permutation and

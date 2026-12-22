@@ -18,9 +18,10 @@ Everything drawn is deposited coordinates. The model supplies only *placement*:
 4. `intact_lactam`  reconstructs the **before** state. 1FQG is the acyl-enzyme: C7-N4 is already open at
    2.27 A and C7 sits 1.38 A from S70's OG. Re-forming C7-N4 and lifting the core off S70 is a position-based
    constraint solve on the deposited core, and is tagged illustrative.
-5. `linker_arc`, `cut_offsets`, `approach_track`  the drawn parts: a loose arc for the cp linker (the model's
+5. `linker_arc`, `cut_offsets`, `approach_track`, `docking_path`  the drawn parts: a loose arc for the cp linker (the model's
    own linker path carries pLDDT 47, i.e. no confidence), the schematic opening at the cut, and MLKL's
    approach.
+6. `shared_face`, `clear_path`, `least_shift`  what keeps the docked interface intact while both proteins breathe.
 """
 import numpy as np
 
@@ -42,6 +43,7 @@ EPITOPE = {'BC': (32, 34, 36, 37, 39), 'DE': (55, 56, 57), 'FG': (81, 83, 84, 85
 LINKER_RULE_A_PER_RES = 1.5                     # protocol: linker residues = N-to-C distance / 1.5 A
 CP_LINKER_RESIDUES = 18
 INSERTION_RESIDUE = 197                         # Ambler: E197 is deleted, one glycine on each side
+GLYCINE_REACH_A = 7.6                           # two CA-CA steps: how far one glycine can bridge
 CATALYTIC = {'S70': 70, 'K73': 73, 'S130': 130, 'E166': 166}
 NUCLEOPHILE = 70
 IFACE_CUTOFF = 4.5                              # A, heavy-atom contact defining an interface
@@ -224,6 +226,16 @@ def fit(src_xyz, dst_xyz):
     return T, round(float(np.sqrt(((src @ R.T + t - dst) ** 2).sum(1).mean())), 2)
 
 
+def sequence_pairs(a, b):
+    """Residue pairs [(resi in a, resi in b)] matched by sequence, not by number. 1FQG is numbered straight
+    through while 1BTL follows Ambler, which skips 239 and 253, so equal numbers are different residues from
+    239 on; pairing by number costs 2.4 A of false RMSD and tilts the ligand."""
+    from difflib import SequenceMatcher
+    (ra, sa), (rb, sb) = sequence(a), sequence(b)
+    blocks = SequenceMatcher(None, sa, sb, autojunk=False).get_matching_blocks()
+    return [(ra[m.a + k], rb[m.b + k]) for m in blocks if m.size >= 4 for k in range(m.size)]
+
+
 def _unit(v):
     v = np.asarray(v, float)
     n = np.linalg.norm(v)
@@ -362,6 +374,24 @@ def linker_arc(start, end, away_from, samples=28, bulge=0.22):
     return arc + out[None] * (bulge * span * np.sin(np.pi * s))[:, None], s
 
 
+def chain_gaps(table, first=None, last=None, bonded=4.1):
+    """Every break in the backbone between residues `first` and `last`: [(residue, next residue, CA-CA A)]
+    where the two are not consecutive or sit further apart than `bonded`.
+
+    A circular permutation is only a permutation if the new linker really closes the old termini. The film
+    claims the chain runs head -> linker -> tail without a break, so that claim is measured on the model's
+    own coordinates rather than assumed from its residue numbering.
+    """
+    ca = ca_map(table)
+    res = sorted(r for r in ca if (first is None or r >= first) and (last is None or r <= last))
+    out = []
+    for a, b in zip(res, res[1:]):
+        d = float(np.linalg.norm(ca[b] - ca[a]))
+        if b != a + 1 or d > bonded:
+            out.append((a, b, round(d, 2)))
+    return out
+
+
 def contour_length(points):
     """Length along a polyline (A). For the cp linker: contour / 1.5 A per residue is the number of residues
     the drawn arc would need, which must not exceed the 18 the design uses."""
@@ -385,11 +415,21 @@ def cut_offsets(resi, xyz, cut_after, centre, amplitude=7.0, decay=9.0, outward=
     return sign * direction[None] * (amplitude * w)[:, None]
 
 
-def approach_track(start, end, frames, hold_from):
-    """A rigid approach: from `start` to `end`, docked from frame `hold_from` on. Smootherstep, so it neither
-    starts nor stops abruptly. Returns (track (frames, 3), progress (frames,))."""
+def end_marks(resi, low_end, high_end, low_rgb, high_rgb, count=4):
+    """Marks for the two chain ends at a break: per-atom weight (n,), 1 on the `count` residues nearest each end and
+    0 elsewhere, and per-atom colour (n, 3), `low_rgb` up to `low_end` and `high_rgb` from there on. Used to pair
+    each end of the host's open loop with the cassette end it will join."""
+    resi = np.asarray(resi)
+    low = resi <= low_end
+    weight = np.where(low, resi > low_end - count, (resi >= high_end) & (resi < high_end + count)).astype(float)
+    return weight, np.where(low[:, None], np.asarray(low_rgb, float), np.asarray(high_rgb, float))
+
+
+def approach_track(start, end, frames, hold_from, leave=1):
+    """A rigid approach: waiting at `start` until frame `leave`, docked at `end` from frame `hold_from` on.
+    Smootherstep, so it neither starts nor stops abruptly. Returns (track (frames, 3), progress (frames,))."""
     f = np.arange(1, frames + 1, dtype=float)
-    u = np.clip((f - 1) / max(hold_from - 1, 1e-9), 0, 1)
+    u = np.clip((f - leave) / max(hold_from - leave, 1e-9), 0, 1)
     u = u * u * u * (u * (6 * u - 15) + 10)
     return np.asarray(start, float)[None] * (1 - u)[:, None] + np.asarray(end, float)[None] * u[:, None], u
 
@@ -410,3 +450,125 @@ def loop_weights(resi, residues, falloff=2.0):
     want = np.asarray(sorted(residues), float)
     d = np.abs(resi[:, None] - want[None]).min(1)
     return np.clip(1.0 - d / max(falloff, 1e-9), 0.0, 1.0) ** 2
+
+
+# ----------------------------------------------------------------------------- directions and clearances
+
+def _sphere(n=1500):
+    """`n` unit vectors spread evenly over the sphere (a Fibonacci lattice)."""
+    i = np.arange(n) + 0.5
+    ph, th = np.arccos(1 - 2 * i / n), np.pi * (1 + 5 ** 0.5) * i
+    return np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+
+
+def pair_distances(a, b):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    return np.sqrt(np.maximum((a * a).sum(1)[:, None] + (b * b).sum(1)[None] - 2 * a @ b.T, 0.0))
+
+
+def open_direction(point, obstacle):
+    """The way out of a pocket: the unit vector from `point` along which the nearest atom of `obstacle` stays
+    farthest from the ray. Returns (direction, that clearance in A)."""
+    r, N = np.asarray(obstacle, float) - np.asarray(point, float), _sphere()
+    along = r @ N.T
+    off = np.sqrt(np.maximum((r * r).sum(1)[:, None] - along ** 2, 0.0))
+    clear = np.where(along > 0, off, np.linalg.norm(r, axis=1)[:, None]).min(0)
+    k = int(clear.argmax())
+    return N[k], float(clear[k])
+
+
+def lift_direction(moving, fixed, toward, max_angle=45.0, reach=14.0):
+    """The direction `moving` can be withdrawn from `fixed` with the widest clearance, within `max_angle` (deg)
+    of `toward`. An interlocked face cannot slide off along the line of centres. Returns (direction, closest
+    contact on the way in A)."""
+    r = np.asarray(moving, float)[:, None] - np.asarray(fixed, float)[None]
+    r = r[(r ** 2).sum(2) < reach ** 2]
+    N = _sphere()
+    N = N[N @ _unit(toward) > np.cos(np.radians(max_angle))]
+    along, full = r @ N.T, np.linalg.norm(r, axis=1)[:, None]
+    clear = np.where(along < 0, np.sqrt(np.maximum(full ** 2 - along ** 2, 0.0)), full).min(0)
+    k = int(clear.argmax())
+    return N[k], float(clear[k])
+
+
+def shared_face(moving, fixed, shapes, core=4.0, falloff=6.0, blend=3.0):
+    """Let a docked body's face move with the surface it sits on. Returns (weight, carried): `weight` is 1 for
+    atoms of `moving` within `core` A of `fixed` and fades over `falloff`; `carried` is the mode shapes of
+    `fixed` (atoms, 3, modes) averaged onto `moving` from its neighbours and multiplied by that weight. Two
+    faces that deform independently collide by an angstrom or more; a shared one keeps its contacts."""
+    d = pair_distances(moving, fixed)
+    weight = np.exp(-(np.maximum(d.min(1) - core, 0.0) / falloff) ** 2)
+    W = np.exp(-(d / blend) ** 2) + 1e-12 * np.exp(-d / 5.0)
+    W /= W.sum(1, keepdims=True)
+    return weight, np.einsum('ij,jck->ick', W, shapes) * weight[:, None, None]
+
+
+def least_shift(moving, fixed, gap, rounds=20, sweeps=40):
+    """The smallest translation of `moving` that leaves every atom at least `gap` A from `fixed`. All contacts
+    are solved together (a linearised quadratic programme, Hildreth's method): pushing off only the nearest
+    atom bounces between opposite walls of an interlocked face and never settles."""
+    t = np.zeros(3)
+    r0 = np.asarray(moving, float)[:, None] - np.asarray(fixed, float)[None]
+    r0 = r0[(r0 ** 2).sum(2) < (gap + 6.0) ** 2]
+    for _ in range(rounds if len(r0) else 0):
+        r = r0 + t
+        length = np.linalg.norm(r, axis=1)
+        if length.min() >= gap - 1e-3:
+            break
+        on = length < gap + 1.5
+        n = r[on] / np.maximum(length[on], 1e-9)[:, None]
+        need = gap - length[on] + n @ t                  # each contact asks for n . t >= need
+        lam, x = np.zeros(len(n)), np.zeros(3)
+        for _ in range(sweeps):
+            before = x
+            for i in range(len(n)):
+                new = max(0.0, lam[i] + need[i] - n[i] @ x)
+                x = x + n[i] * (new - lam[i])
+                lam[i] = new
+            if np.abs(x - before).max() < 1e-4:
+                break
+        step = x - t
+        t = t + step * min(1.0, 1.5 / max(float(np.linalg.norm(step)), 1e-9))
+    return t
+
+
+def docking_path(start, end, lift, progress, reach=80.0):
+    """A path from `start` to `end` that arrives along `-lift`: a quadratic curve whose last stretch follows
+    the clash-free direction. `progress` runs 0 to 1."""
+    v = 1.0 - np.asarray(progress, float)[:, None]
+    end = np.asarray(end, float)[None]
+    return end + (np.asarray(start, float)[None] - end) * v ** 2 + np.asarray(lift, float)[None] * reach * 2 * v * (1 - v)
+
+
+def clear_path(contacts, gap, stiff=3.0, hold=0.003, rounds=120):
+    """The smoothest per-frame shift (frames, 3) that keeps every contact at least `gap` A apart, solved for
+    all frames together so the body steers early instead of jumping. `contacts[f]` holds the vectors
+    fixed -> moving of the pairs near enough to matter on frame f. Gauss-Newton on: squared acceleration of
+    the shift + `hold` x its square + a penalty on every shortfall that stiffens until the gap holds."""
+    n = len(contacts)
+    second = np.zeros((max(n - 2, 0), n))
+    for i in range(n - 2):
+        second[i, i:i + 3] = 1.0, -2.0, 1.0
+    smooth = np.kron(stiff * second.T @ second + hold * np.eye(n), np.eye(3))
+    t = np.zeros((n, 3))
+    for k in range(rounds):
+        weight = min(0.5 * 1.15 ** k, 3000.0)
+        A, b, worst = smooth.copy(), np.zeros(3 * n), 0.0
+        for f, r0 in enumerate(contacts):
+            if not len(r0):
+                continue
+            r = r0 + t[f]
+            length = np.linalg.norm(r, axis=1)
+            on = length < gap
+            if not on.any():
+                continue
+            worst = max(worst, gap - float(length.min()))
+            u = r[on] / np.maximum(length[on], 1e-9)[:, None]
+            j = slice(3 * f, 3 * f + 3)
+            A[j, j] += weight * u.T @ u
+            b[j] += weight * u.T @ (gap - length[on] + u @ t[f])
+        if worst < 0.01 and k:
+            break
+        step = np.linalg.solve(A, b).reshape(n, 3) - t
+        t = t + step * min(1.0, 1.0 / max(float(np.abs(step).max()), 1e-9))
+    return t

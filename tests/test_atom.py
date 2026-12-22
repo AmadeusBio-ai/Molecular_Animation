@@ -331,3 +331,124 @@ def test_loop_weights_are_one_on_the_loops_and_fade_at_their_edges():
     assert 0.0 < w[resi == 12][0] < 1.0
     assert np.isclose(w[resi == 14][0], 0.0)
     assert w.min() >= 0.0
+
+
+def test_approach_track_waits_until_it_leaves():
+    tr, u = Ch.approach_track([100.0, 0, 0], [10.0, 0, 0], frames=100, hold_from=80, leave=40)
+    assert np.all(u[:40] == 0) and np.allclose(tr[:40], [100.0, 0, 0])
+    assert np.isclose(u[79], 1.0)
+
+
+# --- pairing, directions and clearances
+
+@needs_pdb
+def test_the_acyl_enzyme_is_paired_by_sequence_not_by_number(parts):
+    _, _, host, acyl = parts
+    own = St.select(acyl, acyl['resn'] != Ch.SUBSTRATE)
+    pairs = Ch.sequence_pairs(own, host)
+    assert any(a != b for a, b in pairs)        # 1FQG does not skip Ambler 239 and 253
+    a, h = Ch.ca_map(own), Ch.ca_map(host)
+    assert Ch.fit([a[i] for i, _ in pairs], [h[j] for _, j in pairs])[1] < 1.0
+    assert (Ch.NUCLEOPHILE, Ch.NUCLEOPHILE) in pairs
+
+
+def _bowl():
+    v = Ch._sphere(400)
+    return 10.0 * v[v[:, 2] < 0.6]              # a shell open toward +z
+
+
+def test_open_direction_finds_the_mouth_of_a_pocket():
+    n, clear = Ch.open_direction(np.zeros(3), _bowl())
+    assert n[2] > 0.95 and clear > 5.0
+
+
+def test_lift_direction_leaves_a_socket_by_its_open_side():
+    n, clear = Ch.lift_direction(np.zeros((1, 3)), _bowl(), [0.5, 0.0, 1.0])
+    assert n[2] > 0.95 and clear > 5.0
+
+
+def test_shared_face_carries_the_surface_motion_only_near_the_surface():
+    fixed = np.array([[0.0, 0, 0], [4.0, 0, 0]])
+    shapes = np.tile(np.array([0.0, 0.0, 1.0])[None, :, None], (2, 1, 1))
+    w, carried = Ch.shared_face(np.array([[0.0, 0, 3.0], [0.0, 0, 60.0]]), fixed, shapes)
+    assert np.isclose(w[0], 1.0) and w[1] < 1e-6
+    assert np.allclose(carried[0, :, 0], [0, 0, 1]) and np.allclose(carried[1], 0, atol=1e-6)
+
+
+def test_end_marks_pair_each_host_end_with_the_cassette_end_it_joins():
+    a, b = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    host, cassette = np.arange(190, 206), np.arange(64, 78)
+    host = host[host != Ch.INSERTION_RESIDUE]
+    hw, hc = Ch.end_marks(host, Ch.INSERTION_RESIDUE - 1, Ch.INSERTION_RESIDUE + 1, a, b)
+    cw, cc = Ch.end_marks(cassette, Ch.CUT_AFTER, Ch.CUT_AFTER + 1, b, a)
+    assert host[hw > 0].tolist() == [193, 194, 195, 196, 198, 199, 200, 201]
+    assert cassette[cw > 0].tolist() == [67, 68, 69, 70, 71, 72, 73, 74]
+    # the chain runs 196 -> 71 and 70 -> 198: each pair shares one colour, and the pairs differ
+    assert np.array_equal(hc[host == 196], cc[cassette == 71])
+    assert np.array_equal(hc[host == 198], cc[cassette == 70])
+    assert not np.array_equal(hc[host == 196], hc[host == 198])
+
+
+def test_least_shift_satisfies_opposing_walls_together():
+    walls = np.array([[-3.0, 0, 0], [3.0, 0, 0], [0, 0, -1.0]])
+    t = Ch.least_shift(np.zeros((1, 3)) + [1.0, 0, 0], walls, 2.5)
+    assert Ch.pair_distances(np.array([[1.0, 0, 0]]) + t, walls).min() > 2.49
+
+
+def test_clear_path_steers_round_an_obstacle_without_a_jump():
+    x = np.linspace(-20, 20, 81)
+    contacts = [np.array([[v, 0.3, 0.0]]) for v in x]
+    t = Ch.clear_path(contacts, 3.0)
+    assert min(np.linalg.norm(c[0] + s) for c, s in zip(contacts, t)) > 2.95
+    assert np.linalg.norm(np.diff(t, axis=0), axis=1).max() < 1.0
+
+
+def test_docking_path_arrives_along_the_lift_direction():
+    u = np.linspace(0, 1, 101)
+    p = Ch.docking_path([100.0, 0, 0], [0.0, 0, 0], [0.0, 0, 1.0], u)
+    assert np.allclose(p[0], [100, 0, 0]) and np.allclose(p[-1], 0)
+    last = p[-2] - p[-1]
+    assert last[2] / np.linalg.norm(last) > 0.95
+
+
+@needs_pdb
+@needs_model
+def test_one_glycine_bridges_each_insertion_junction(parts, model):
+    """The cassette is joined to its host by a single glycine on each side (Guo's rule deletes E197), so the
+    chain on screen is continuous. Both gaps must be within one glycine's reach, or drawing them would
+    claim a bond that the geometry cannot make."""
+    mb, _, host, _ = parts
+    cas = Ch.cassette_map(model, mb)
+    mca, bca, hca = Ch.ca_map(model), Ch.ca_map(mb), Ch.ca_map(host)
+    T_mb, _ = Ch.fit([bca[a] for a, _ in cas['pairs']], [mca[b] for _, b in cas['pairs']])
+    tem_of = Ch.tem_map(model, host, cas['cassette_model'])
+    res = sorted(r for r in hca if r in tem_of)
+    T_tem, _ = Ch.fit([hca[r] for r in res], [mca[tem_of[r]] for r in res])
+    b = {r: St.transform(x[None], T_mb)[0] for r, x in bca.items()}
+    h = {r: St.transform(x[None], T_tem)[0] for r, x in hca.items()}
+    head = np.linalg.norm(h[Ch.INSERTION_RESIDUE - 1] - b[Ch.CUT_AFTER + 1])
+    tail = np.linalg.norm(b[Ch.CUT_AFTER] - h[Ch.INSERTION_RESIDUE + 1])
+    assert head < Ch.GLYCINE_REACH_A and tail < Ch.GLYCINE_REACH_A
+    # The permuted ends, not the original ones, are what meet the host.
+    assert np.linalg.norm(h[Ch.INSERTION_RESIDUE - 1] - b[Ch.MB_RANGE[0]]) > head * 3
+
+
+@needs_model
+def test_the_model_closes_the_old_termini_without_a_break(model):
+    """The permuted chain must actually be one chain: head, linker and tail joined. Measured on the model's
+    coordinates, not inferred from its numbering."""
+    cas_lo, cas_hi = 173, 284
+    assert Ch.chain_gaps(model, cas_lo, cas_hi) == []
+    ca = Ch.ca_map(model)
+    steps = [np.linalg.norm(ca[r + 1] - ca[r]) for r in range(200, 224)]   # across the cp linker
+    assert max(steps) < 4.1 and min(steps) > 2.5
+    assert Ch.chain_gaps(model) == []                                      # and the whole construct
+
+
+def test_chain_gaps_finds_a_break_and_a_missing_residue():
+    table = {'name': np.array(['CA'] * 4), 'resi': np.array([1, 2, 3, 5]),
+             'xyz': np.array([[0.0, 0, 0], [3.8, 0, 0], [40.0, 0, 0], [43.8, 0, 0]])}
+    gaps = Ch.chain_gaps(table)
+    assert [g[:2] for g in gaps] == [(2, 3), (3, 5)]        # too far apart, then a missing residue
+    assert Ch.chain_gaps(table, first=3, last=3) == []
+
