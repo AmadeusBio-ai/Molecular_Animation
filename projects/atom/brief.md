@@ -21,9 +21,11 @@
   | --- | --- | --- | --- |
   | 7JW7 | Mb27 monobody (chain B) bound to MLKL (chain A), 2.63 Å | the monobody fold, the binding pose, the epitope, and **MLKL's pseudokinase domain as crystallised** (residues 191–470; no other MLKL domain appears) | experimental |
   | 1BTL | TEM-1 β-lactamase, 1.8 Å | the host fold, the Ambler 197 insertion loop, the S70 active site | experimental |
-  | 1FQG | TEM-1 (E166N) acyl-enzyme with benzylpenicillin bound, 1.7 Å | the **substrate's coordinates and its pose at S70**; only the ligand is taken, not the mutant host | experimental (as a stand-in) |
+  | — | CENTA, the lysate assay's substrate (PubChem CID 133358, 35 heavy atoms) | the **substrate's identity**: its atoms and bonds | experimental (chemical structure) |
+  | 2ZQ9 | Toho-1 (class A, E166A/R274N/R276N) acylated by cephalothin, 1.07 Å | the **cut state**: the 22-atom fragment that CENTA and cephalothin share once the ring is open and the leaving group gone, carried onto 1BTL by superposition | experimental (in a TEM-1 relative) |
+  | 5HLD | *E. coli* PBP1b acylated by CENTA itself, 2.31 Å | evidence only: CENTA loses its leaving group and leaves this same fragment on the serine | experimental (not drawn) |
   | `sources/models/s1_apo_tem1_a197_cpmb27_g71_guo_model_0.pdb` | the T1 chimera, **apo**, one chain of 376 residues, from the requester's Boltz-2 run | **the film's chimera geometry**: domain placement and both junctions | computational model |
-  | — | the intact substrate | the 1FQG ligand with its C7–N4 bond re-formed, and its benzyl side chain removed | illustrative |
+  | — | intact CENTA in the site, and its leaving group (13 atoms) | the 2ZQ9 fragment with its C8–N5 bond re-formed, and the nitrothiobenzoate group built on at C3′ | illustrative |
 
 - **Claims verified numerically** (measured here from the coordinates; to be re-measured at build and
   covered by `tests/test_atom.py`):
@@ -39,19 +41,19 @@
   | The catalytic nucleophile | S70, with K73, S130 and E166 ✓ |
   | The insertion site is not the active site | 197 is 25.4 Å from S70 — far enough to stage both in one frame |
 
-- **Beats:** editorial timing, not molecular time. Roughly 32 s at 24 fps (768 frames).
+- **Beats:** editorial timing, not molecular time. About 35.5 s at 24 fps (852 frames).
 
   | Screen time | Beat | Evidence level |
   | --- | --- | --- |
-  | 0–4 s | Mb27 alone, turning; its loops named | experimental (7JW7) |
-  | 4–9 s | the cut at G71: the chain opens, the two new ends draw apart | **illustrative — a design step, not a physical event** |
+  | 0–4 s | Mb27 alone, turning, as one unbroken chain whose only free ends are its N- and C-termini; its loops named | experimental (7JW7) |
+  | 4–9 s | the cut at G71: the loop, closed until now, breaks at 70/71 and the two new ends draw apart | **illustrative — a design step, not a physical event** |
   | 9–14 s | the red 18-residue linker joins the original termini | illustrative |
   | 14–20 s | the permuted monobody is carried into the TEM-1 loop at 197 | illustrative; the TEM-1 fold experimental |
   | 20–26 s | MLKL drifts into frame and binds the epitope; the chimera holds still | binding pose experimental (7JW7); approach from measured diffusion rates |
-  | 26–32 s | the camera pushes into the active site; a β-lactam reaches S70 and its ring is cut open | catalytic residues experimental (1BTL); the substrate and the cleavage **illustrative** |
+  | 26–35.5 s | the camera pushes into the active site; whole CENTA reaches S70 and is held; S70 bonds to it as the β-lactam ring opens; the second bond breaks and the leaving group drifts out | catalytic residues experimental (1BTL); the cut fragment experimental (2ZQ9, superposed); the intact state, the path between and the release **illustrative** |
 
 - **On-screen labelling.** The labelled version carries **a one-line caption per beat, the two
-  timescale labels, and five pointers** — and nothing else. There is no header and there are **no
+  timescale labels, and six pointers** — and nothing else. There is no header and there are **no
   evidence tags**: the director decided on 2026-12-22 that the tags crowded the frame, and that the
   evidence levels belong in `record.md` and in the shot script's header, where they are stated in
   full. This is a departure from `AGENTS.md`, which asks for the evidence level on screen when a film
@@ -59,12 +61,14 @@
   is left thinking the film labels its own evidence. The captions, in order: *Mb27 — active MLKL
   monobody* · *Cut the monobody for circular permutation* · *Join the old ends* · *Insert the monobody
   into allosteric TEM-1* · *MLKL binding* · *TEM-1 turns on*. The pointers name the BC · DE · FG
-  loops, G71, the 18-residue cp linker, MLKL's pseudokinase domain and Ser70.
+  loops, G71, the 18-residue cp linker, MLKL's pseudokinase domain, the substrate (labelled
+  *Substrate*, not CENTA; the director's choice) and Ser70.
 - **Motion:** one clock for the thermal and diffusive motion, 1 s of film ≈ 1 ns, with exposure blur,
   as in the previous film (`docs/motion.md`). The cut, the linker and the insertion are **not** on
   that clock and are not physical motions at all. The timescale label is therefore shown only over
-  the first beat and from the binding beat on, and is absent across the three construction beats —
-  that absence is now the only on-screen signal that those beats are not physical, so the record
+  the first beat and from the binding beat to the cut in the substrate, and is absent across the three
+  construction beats and the chemistry —
+  that absence is now the only on-screen signal that those beats are not on the clock, so the record
   carries the claim in words.
 - **Representation.** Every protein is a **cartoon ribbon** throughout — Mb27, TEM-1 and MLKL alike.
   Two exceptions, both at the final push-in: the **β-lactam substrate is ball-and-stick** from the
@@ -113,47 +117,53 @@
   | The cp linker | red, `#BA483E` to `#E07466`, as in the papers' figures. The 197 junctions are single glycines, not linkers, and are not coloured red |
   | MLKL | **teal** — `#1E7A74` to `#6FC6BE`. Chosen from five cool candidates as the furthest from the monobody blue; sea green was rejected because green becomes the meaning of "cleaved" at the glow beat |
   | The paired ends at the insertion | **violet** `#9E5CEC` (196 and 71) and **pale yellow** `#FFE880` (70 and 198), unlit, from the cut until the close-up ends |
-  | Substrate, before cleavage | **dull green** — `#4E7A52` to `#7D9E80`: desaturated and unlit, so it sits quietly in the active site with no emission |
-  | The cut product | **lime, lit** — `#4ACD48`, with emission, a lime point light and bloom. The first cut (2026-12-22) kept one hue for both states, so the product only lit up; on the frames the director found it read as off-white, because `attr_material` tints emission 40 per cent toward warm white and the pale base pinned the green channel. The product now **changes colour as well as lighting up**: a project-local material pulls the base to lime as the emission rises. This is a departure from "one hue, two states" and `record.md` must say so |
+  | CENTA, before cleavage | **dull green** — `#4E7A52` to `#7D9E80`: desaturated and unlit, so it sits quietly in the active site with no emission |
+  | Both cut pieces | **lime, lit**, spreading outward from the cut — `#4ACD48`, with emission, a lime point light and bloom. The first cut (2026-12-22) kept one hue for both states, so the product only lit up; on the frames the director found it read as off-white, because `attr_material` tints emission 40 per cent toward warm white and the pale base pinned the green channel. The product now **changes colour as well as lighting up**: a project-local material pulls the base to lime as the emission rises. This is a departure from "one hue, two states" and `record.md` must say so |
   | S70, K73, S130, E166 | picked out of the orange ribbon at the push-in |
 
 ## Deliverables
 
-- **Format:** 1920×1080, 24 fps, ~768 frames (~32 s), narrative one-shot (not a loop).
+- **Format:** 1920×1080, 24 fps, 852 frames (35.5 s), narrative one-shot (not a loop).
 - **Versions:** labelled and clean.
 - **Files:** MP4 (H.264) + WebM (VP9) + poster PNGs, in `delivery/atom/`.
 
 ## Constraints and assumptions
 
-- **The substrate has real coordinates, generalised.** The assays use CENTA (chromogenic, in lysate)
-  and CCF4-AM (live cell); neither has a deposited TEM-1 complex, and 1BTL is apo. The film instead
-  takes the **benzylpenicillin ligand of 1FQG** (PDB component `PNM`), which sits covalently on S70,
-  and **removes its benzyl side chain** (N14, C15, O16, C17–C23), leaving the fused β-lactam and
-  thiazolidine core: real bond geometry and a real pose, standing for no particular drug.
-- **1FQG is the cleaved state, so the intact state is reconstructed.** In 1FQG the ring is already
-  open — C7–N4 measures 2.27 Å, against ~1.4 Å for a bond — and C7 is 1.38 Å from S70's OG, i.e.
-  covalently joined. That gives the **after** state directly, from measurement. The **before** state
-  is made by re-forming C7–N4 and lifting the core off S70, which is a reconstruction, not a
-  deposited Michaelis complex, and is illustrative (stated in `record.md`). The film's cleavage beat therefore runs
-  from a modelled start to a measured end.
-- **1FQG's host carries the E166N mutation**, which is how the acyl-enzyme was trapped for
-  crystallography. Only the ligand's coordinates are used; the TEM-1 on screen is wild-type 1BTL,
-  with E166 intact.
-- **The cleavage is the payoff, so the camera goes to it.** The film's deepest push-in happens here: the
+- **The substrate is CENTA** (the director's choice, 2026-12-22, replacing the trimmed penicillin core of
+  1FQG). It is the chromogenic substrate of the lysate assay, and as a cephalosporin with a leaving group it
+  separates into **two pieces**, which a penicillin does not. CCF4-AM (live cell) is cut at the same bond, but
+  its two dyes would crowd the frame and no deposited complex was found.
+- **What is cut, and what falls off.** The enzyme cuts **one** bond, the β-lactam C8–N5, and S70 becomes bonded
+  to C8. The C3′–S bond then breaks by electron rearrangement, not by the enzyme, and releases the
+  nitrothiobenzoate group. The film shows the ring opening first and the release second. That order is reported
+  for related enzymes; no source was found that settles it for TEM-1, and `record.md` must say so.
+- **The cut state is a crystal structure, moved.** 2ZQ9 superposes on 1BTL over 206 of 259 residues at 0.93 Å,
+  which puts C8 1.8 Å from S70's OG: a little long for a bond, so it is adjusted slightly at build and the
+  adjustment is reported. 2ZQ9 carries E166A, R274N and R276N; only its ligand is used, and the TEM-1 on screen
+  is wild-type 1BTL.
+- **The intact state is a reconstruction.** C8–N5 is re-formed (2.55 Å open, to about 1.35 Å), the molecule is
+  lifted off S70, and the leaving group is built on at C3′ and placed clear of TEM-1. It is not a deposited
+  Michaelis complex. The beat runs from a modelled start to a measured end, and the exit path is modelled.
+- **1FQG is no longer drawn.** Its ligand only marks where the pocket opens when the stage is posed, so the
+  approved framing of the earlier beats is unchanged.
+- **The film stops at the acyl-enzyme.** The larger piece stays on S70. The water step that frees it is not shown.
+- **The cleavage is the payoff, so the camera goes to it.** The film ends on a close-up here, turned and
+  held 56–58 Å back so that both pieces of the substrate stay in frame after the cut: the
   last beat leaves the whole-complex framing and moves into the active site, so the ring opening is
   the largest thing on screen rather than a few atoms moving inside an orange ribbon. **The product glows
   once the bond breaks** — emission and bloom on the cut fragments, carrying the film's single
   brightness change, as the chromophore did in the previous film. Before this beat, both domains stay in
   frame except in the short close-up on the 197 loop.
 - **The glow is a reading convention, not the assay's photophysics.** It says "this bond is now cut",
-  which is what the film is about. It is not CCF4-AM, whose cleavage shifts emission from green to
-  blue, nor CENTA, which is chromogenic and does not emit at all. Nothing on screen says so — the
+  which is what the film is about. CENTA is
+  chromogenic: its released group is **yellow** (read at 405 nm) and emits no light. Nor does the lime stand
+  for CCF4-AM, whose cleavage shifts emission from green to blue. Nothing on screen says so — the
   film carries no evidence tags — so `record.md` must state plainly that the product's light is a
   reading convention and not a measured spectrum.
 - **What the cleavage beat does and does not claim.** It claims that the enzyme's active site cuts a
   β-lactam ring, which is what TEM-1 does, and that the catalytic residues are where 1BTL puts them.
-  It does not depict a measured reaction trajectory, a real substrate, or the acyl-enzyme
-  intermediate's geometry, and `record.md` says so.
+  The substrate is a real one and the cut fragment's pose comes from a crystal of a related enzyme. It does
+  not depict a measured trajectory or a measured TEM-1–CENTA complex, and `record.md` says so.
 - **No experimental structure of this chimera exists.** The chimera on screen is the requester's
   **Boltz-2 prediction**, a computational model and not a measurement, labelled as such throughout.
   Checked on arrival and consistent with the design in every respect: cassette at model residues

@@ -8,9 +8,9 @@
       "script": "atom.py",
       "blend": "atom.blend",
       "fps": 24,
-      "count": 768,
+      "count": 852,
       "loop": false,
-      "render": "1-768",
+      "render": "1-852",
       "take": "take-01",
       "overlay": {
         "blend": "atom-labels.blend",

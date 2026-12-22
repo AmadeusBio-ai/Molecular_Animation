@@ -46,3 +46,10 @@ Fetched with `python pipeline.py pdb`, checksums in `assets/pdb/SHA256SUMS`. PDB
 
 No structure of an ATOM sensor has been deposited. The chimera in this film is modelled in
 `chimera.py` and is labelled as such.
+
+## Substrate (2026-12-22)
+
+- `centa-cid133358-3d.sdf`: CENTA, PubChem CID 133358, computed 3D conformer, downloaded unchanged from PubChem
+  (<https://pubchem.ncbi.nlm.nih.gov/compound/133358>). Used for atoms, bonds and bond lengths, not for the pose.
+- 2ZQ9: Toho-1 E166A/R274N/R276N acylated by cephalothin, 1.07 Å. The cut fragment's pose.
+- 5HLD: *E. coli* PBP1b with acyl-CENTA, 2.31 Å. Evidence only; not in `assets/pdb/`.

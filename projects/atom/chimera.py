@@ -4,7 +4,7 @@ The film builds one molecule on screen: the monobody **Mb27** (7JW7 chain B) is 
 termini are joined by an 18-residue linker, and the permuted cassette is dropped into **TEM-1**
 beta-lactamase (1BTL) at Ambler 197 -- the ATOM design rule of Guo et al., as realised in the requester's
 Boltz-2 model of the T1 construct. **MLKL** (7JW7 chain A) then binds the monobody's epitope, and a
-beta-lactam (the 1FQG `PNM` ligand, de-benzylated) is cut open at S70.
+cephalosporin, CENTA, is cut open at S70 and loses its leaving group.
 
 Everything drawn is deposited coordinates. The model supplies only *placement*:
 
@@ -14,10 +14,9 @@ Everything drawn is deposited coordinates. The model supplies only *placement*:
    glycines, so the catalytic tetrad can be found in both.
 3. `fit`            Kabsch transforms: 7JW7's Mb27 onto the model's cassette (which carries MLKL's crystal
    coordinates across unchanged, so the interface on screen is the deposited one), 1BTL onto the model's
-   TEM-1, and 1FQG onto 1BTL (the ligand's pose only; 1FQG's host is the E166N mutant and is not used).
-4. `intact_lactam`  reconstructs the **before** state. 1FQG is the acyl-enzyme: C7-N4 is already open at
-   2.27 A and C7 sits 1.38 A from S70's OG. Re-forming C7-N4 and lifting the core off S70 is a position-based
-   constraint solve on the deposited core, and is tagged illustrative.
+   TEM-1, and 2ZQ9 onto 1BTL (the cut fragment's pose only). 1FQG only marks the pocket for the stage.
+4. `centa_states`   the cut state is 2ZQ9's acyl fragment (from a class A relative), which CENTA leaves too. The
+   whole molecule in the site is rebuilt from it with PubChem's CENTA distances, and is illustrative.
 5. `linker_arc`, `cut_offsets`, `approach_track`, `docking_path`  the drawn parts: a loose arc for the cp linker (the model's
    own linker path carries pLDDT 47, i.e. no confidence), the schematic opening at the cut, and MLKL's
    approach.
@@ -29,7 +28,7 @@ import numpy as np
 MB_PDB, MB_CHAIN = '7JW7', 'B'                  # Mb27 monobody, 2.63 A
 MLKL_CHAIN = 'A'                                # MLKL pseudokinase domain, 191-470, same entry
 TEM_PDB, TEM_CHAIN = '1BTL', 'A'                # TEM-1 beta-lactamase, wild type, 1.8 A
-ACYL_PDB, ACYL_CHAIN = '1FQG', 'A'              # TEM-1 E166N acyl-enzyme: the ligand's pose only
+ACYL_PDB, ACYL_CHAIN = '1FQG', 'A'              # TEM-1 E166N: marks the pocket when posing the stage; not drawn
 SUBSTRATE = 'PNM'                               # benzylpenicillin, open-ring, covalent on S70
 MODEL_PDB = 'sources/models/s1_apo_tem1_a197_cpmb27_g71_guo_model_0.pdb'   # Boltz-2, apo T1 construct
 
@@ -48,11 +47,24 @@ CATALYTIC = {'S70': 70, 'K73': 73, 'S130': 130, 'E166': 166}
 NUCLEOPHILE = 70
 IFACE_CUTOFF = 4.5                              # A, heavy-atom contact defining an interface
 
-# The de-benzylated core: the fused beta-lactam + thiazolidine of PNM, with its benzyl side chain removed.
+# 1FQG's side chain, left out when its ligand marks the pocket.
 BENZYL = ('N14', 'C15', 'O16', 'C17', 'C18', 'C19', 'C20', 'C21', 'C22', 'C23')
-LACTAM_BOND = ('C7', 'N4')                      # the bond that is open in 1FQG and cut in the film
-LACTAM_BOND_A = 1.40                            # the intact amide C-N length
-MICHAELIS_LIFT_A = 3.2                          # C7 to S70 OG before attack: close, not bonded
+
+# The substrate, CENTA (PubChem CID 133358). Names follow 2ZQ9's CEO where the two share atoms; the numbers are
+# rows of the SDF (0-based). LEAVING is the nitrothiobenzoate group on C3', which CEO has already lost.
+CENTA_SDF = 'sources/centa-cid133358-3d.sdf'
+CUT_PDB, CUT_LIGAND = '2ZQ9', 'CEO'             # Toho-1 (class A) acylated by cephalothin, 1.07 A
+CENTA_NAMES = {'S1': 0, 'C2': 19, 'C3': 18, "C3'": 20, 'C4': 17, "C4'": 21, 'O4A': 4, 'O4B': 5, 'N5': 11,
+               'C6': 14, 'C7': 15, 'C8': 16, 'O9': 3, 'N10': 12, 'C11': 22, 'O12': 6, 'C13': 23, 'C14': 24,
+               'C15': 26, 'C16': 30, 'C17': 32, 'S19': 2,
+               'SL': 1, 'CL1': 25, 'CL2': 27, 'CL3': 29, 'CL4': 33, 'CL5': 31, 'CL6': 28, 'CLX': 34,
+               'OX1': 7, 'OX2': 8, 'NL': 13, 'ON1': 9, 'ON2': 10}
+LEAVING = ('SL', 'CL1', 'CL2', 'CL3', 'CL4', 'CL5', 'CL6', 'CLX', 'OX1', 'OX2', 'NL', 'ON1', 'ON2')
+FRAGMENT = tuple(k for k in CENTA_NAMES if k not in LEAVING)
+RING_BOND, RELEASE_BOND = ('C8', 'N5'), ("C3'", 'SL')   # the bond the enzyme cuts; the one that then breaks
+ESTER_A = 1.38                                  # C8 to S70 OG once acylated (1FQG's own value)
+MICHAELIS_LIFT_A = 3.2                          # C8 to S70 OG before attack: close, not bonded
+EXIT_A = 11.0                                   # how far the leaving group drifts
 
 AA3 = {'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C', 'GLN': 'Q', 'GLU': 'E', 'GLY': 'G',
        'HIS': 'H', 'ILE': 'I', 'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P', 'SER': 'S',
@@ -310,47 +322,184 @@ def max_bond_strain(xyz, disp, edges):
     return float(np.abs(b - a).max())
 
 
-def intact_lactam(names, xyz, edges, nucleophile_xyz, bond=LACTAM_BOND, length=LACTAM_BOND_A,
-                  lift=MICHAELIS_LIFT_A, priority=8):
-    """The substrate **before** cleavage, reconstructed from the deposited **after** state.
+# ----------------------------------------------------------------------------- CENTA: the substrate, and its cut
 
-    1FQG holds the acyl-enzyme: the beta-lactam C7-N4 is already open (2.27 A) and C7 is covalently joined to
-    S70's OG (1.38 A). Re-forming the ring is a position-based solve on the deposited core -- every 1-2 and
-    1-3 distance keeps its measured value, except C7-N4, which is driven to `length`, so the strain is shared
-    around the ring rather than put into one dihedral. The core is then translated along OG->C7 until C7 sits
-    `lift` A from OG: close, and no longer bonded.
+def read_sdf(path):
+    """Heavy atoms of a V2000 molfile, named as CENTA_NAMES: {'name', 'element', 'xyz', 'edges'}."""
+    with open(path) as fh:
+        lines = fh.read().splitlines()
+    n, m = int(lines[3][:3]), int(lines[3][3:6])
+    rows = [line.split() for line in lines[4:4 + n]]
+    bonds = [(int(line[:3]) - 1, int(line[3:6]) - 1) for line in lines[4 + n:4 + n + m]]
+    heavy = [i for i, row in enumerate(rows) if row[3] != 'H']
+    if sorted(CENTA_NAMES.values()) != heavy:
+        raise ValueError(f'{path}: heavy atoms do not match CENTA_NAMES')
+    order = list(CENTA_NAMES.values())
+    back = {i: k for k, i in enumerate(order)}
+    return {'name': np.array(list(CENTA_NAMES)), 'element': np.array([rows[i][3].upper() for i in order]),
+            'xyz': np.array([[float(v) for v in rows[i][:3]] for i in order]),
+            'edges': np.array([(back[a], back[b]) for a, b in bonds if a in back and b in back])}
 
-    Returns (intact coordinates, report). Illustrative: this is a reconstruction, not a Michaelis complex.
-    """
+
+def fit_by_number(moving, fixed, keep_A=2.0, share=60, rounds=30):
+    """Superpose two proteins that share a numbering scheme (Ambler, for class A beta-lactamases) on the
+    residues that overlay well: {residue: CA} maps in, (4x4 transform, report) out. Sequence matching pairs too
+    few residues between relatives this distant."""
+    both = sorted(set(moving) & set(fixed))
+    P, Q = np.array([moving[r] for r in both]), np.array([fixed[r] for r in both])
+    T, rmsd = fit(P, Q)
+    for _ in range(rounds):
+        d = np.linalg.norm(P @ T[:3, :3].T + T[:3, 3] - Q, axis=1)
+        on = d < max(keep_A, np.percentile(d, share))
+        T, rmsd = fit(P[on], Q[on])
+    return T, {'residues': len(both), 'overlaid': int(on.sum()), 'rmsd_A': round(float(rmsd), 2)}
+
+
+def _turn(xyz, origin, axis, angle):
+    return (np.asarray(xyz) - origin) @ _axis_rotation(_unit(axis), angle).T + origin
+
+
+def centa_states(centa, cut, nucleophile_xyz, obstacle, to_camera, up=(0.0, 0.0, 1.0)):
+    """Whole CENTA in the site, and CENTA cut, from the deposited cut fragment.
+
+    `cut` maps the 22 fragment names to 2ZQ9's coordinates, already on the stage. Cut state: that fragment,
+    moved rigidly so C8 sits one ester bond from S70's OG. Whole state (illustrative): every 1-2 and 1-3
+    distance of the fragment is driven to PubChem's CENTA, which re-forms C8-N5; the molecule is lifted off
+    S70; and the leaving group is built on at C3', turned about its free bonds to a clear pose that also shows
+    it to the camera. Returns (whole (35, 3), cut (35, 3), exit direction, report); the leaving group's rows in
+    `cut` are where it sits as its bond breaks."""
     from molanim.structure import angle_pairs
-    names = np.asarray(names)
-    xyz = np.asarray(xyz, float)
-    edges = np.asarray(edges, int).reshape(-1, 2)
-    i_c, i_n = int(np.nonzero(names == bond[0])[0][0]), int(np.nonzero(names == bond[1])[0][0])
-    pairs = np.vstack([edges, angle_pairs(edges, len(xyz))]).astype(int)
-    target = np.linalg.norm(xyz[pairs[:, 0]] - xyz[pairs[:, 1]], axis=1)
-    hit = ((pairs[:, 0] == i_c) & (pairs[:, 1] == i_n)) | ((pairs[:, 0] == i_n) & (pairs[:, 1] == i_c))
-    pairs, target = pairs[~hit], target[~hit]      # the open bond keeps no deposited target: it is the change
-    other = len(pairs)
-    # The ring closes against every other 1-2 and 1-3 distance at once. Repeating the bond `priority` times
-    # gives it that much more of each pass, so the reconstruction reaches the amide length instead of
-    # settling short, and the rest of the strain is still shared around the ring rather than put in one place.
-    pairs = np.vstack([pairs] + [[[i_c, i_n]]] * priority)
-    target = np.concatenate([target, np.full(priority, float(length))])
-    closed = project_distances(xyz, pairs, target)
-    og = np.asarray(nucleophile_xyz, float)
-    out = _unit(closed[i_c] - og)
-    closed = closed + out * (lift - float(np.linalg.norm(closed[i_c] - og)))
-    kept = np.linalg.norm(closed[pairs[:other][:, 0]] - closed[pairs[:other][:, 1]], axis=1)
-    return closed, {
-        'ring_bond_before_A': round(float(np.linalg.norm(xyz[i_c] - xyz[i_n])), 2),
-        'ring_bond_after_A': round(float(np.linalg.norm(closed[i_c] - closed[i_n])), 2),
-        'ring_bond_target_A': length,
-        'nucleophile_before_A': round(float(np.linalg.norm(xyz[i_c] - og)), 2),
-        'nucleophile_after_A': round(float(np.linalg.norm(closed[i_c] - og)), 2),
-        'other_distances_max_change_A': round(float(np.abs(kept - target[:other]).max()), 3),
-        'atoms': int(len(xyz)),
-    }
+    name = list(centa['name'])
+    at = {k: i for i, k in enumerate(name)}
+    og, obstacle = np.asarray(nucleophile_xyz, float), np.asarray(obstacle, float)
+    to_camera = _unit(to_camera)
+    frag, leaving = np.array([at[k] for k in FRAGMENT]), np.array([at[k] for k in LEAVING])
+    c8, n5, c3p = (FRAGMENT.index(k) for k in ('C8', 'N5', "C3'"))
+    raw = np.array([cut[k] for k in FRAGMENT], float)
+    out = _unit(raw[c8] - og)
+    after = raw + out * (ESTER_A - np.linalg.norm(raw[c8] - og))
+
+    inside = centa['edges'][np.isin(centa['edges'], frag).all(1)]
+    pairs = np.vstack([inside, angle_pairs(inside, len(name))]).astype(int)
+    target = np.linalg.norm(centa['xyz'][pairs[:, 0]] - centa['xyz'][pairs[:, 1]], axis=1)
+    local = {int(g): k for k, g in enumerate(frag)}
+    pairs = np.array([(local[int(a)], local[int(b)]) for a, b in pairs])
+    before = project_distances(after, pairs, target, iterations=1500)
+    kept = np.linalg.norm(before[pairs[:, 0]] - before[pairs[:, 1]], axis=1)
+    # Lifted off S70 whichever way, near the bond's own direction, leaves the most room: straight back clashes.
+    other = obstacle[np.linalg.norm(obstacle - og, axis=1) > 2.6]          # not S70's own side chain
+    ways = _sphere(1500)
+    ways = ways[ways @ out > 0.35]
+    seated = [before + (og + v * MICHAELIS_LIFT_A - before[c8]) for v in ways]
+    local_other = other[np.linalg.norm(other - og, axis=1) < 22]
+    room = [np.linalg.norm(x[:, None] - local_other[None], axis=2).min() for x in seated]
+    before = seated[int(np.argmax(room))]
+
+    # The leaving group: on C3' with CENTA's own angles, then turned about C3-C3', C3'-S and S-aryl.
+    fr = {k: before[i] for i, k in enumerate(FRAGMENT)}
+    keys = ['C2', 'C3', 'C4', "C3'"]
+    T, _ = fit([centa['xyz'][at[k]] for k in keys], [fr[k] for k in keys])
+    built = centa['xyz'][leaving] @ T[:3, :3].T + T[:3, 3]
+    s, ar = LEAVING.index('SL'), LEAVING.index('CL1')
+    ring = [LEAVING.index(k) for k in ('CL1', 'CL3', 'CL5')]
+    near = obstacle[np.linalg.norm(obstacle - before[c3p], axis=1) < 18]
+    rest = before[[i for i, k in enumerate(FRAGMENT) if k not in ("C3'", 'C3')]]
+    best = (-np.inf, 0.0, built)
+    for a in np.radians(np.arange(0, 360, 15)):
+        one = _turn(built, fr['C3'], before[c3p] - fr['C3'], a)
+        for b in np.radians(np.arange(0, 360, 15)):
+            two = _turn(one, before[c3p], one[s] - before[c3p], b)
+            for c in np.radians(np.arange(0, 180, 30)):
+                x = _turn(two, two[s], two[ar] - two[s], c)
+                gap = min(np.linalg.norm(x[:, None] - near[None], axis=2).min(),
+                          np.linalg.norm(np.delete(x, s, 0)[:, None] - rest[None], axis=2).min())
+                face = abs(_unit(np.cross(x[ring[1]] - x[ring[0]], x[ring[2]] - x[ring[0]])) @ to_camera)
+                shown = 1 - abs(_unit(x[s] - before[c3p]) @ to_camera)
+                score = 2 * min(gap, 3.4) + face + shown
+                if score > best[0]:
+                    best = (score, gap, x)
+    _, gap, lg = best
+
+    # The way out: clear of TEM-1 and of the rest of the molecule, and sideways across the view (`up` is the
+    # camera's), so the group stays in a 16:9 frame.
+    block, steps = np.vstack([near, after]), np.arange(2.0, EXIT_A + 0.1, 1.0)
+    pull = _unit(lg.mean(0) - before[c3p])
+    top = (-np.inf, 0.0, pull)
+    for v in _sphere(500):
+        if v @ pull < 0.2:
+            continue
+        clear = min(np.linalg.norm((lg + v * d)[:, None] - block[None], axis=2).min() for d in steps)
+        score = 2 * min(clear, 3.4) + (1 - abs(v @ to_camera)) + 3 * (1 - abs(v @ _unit(up)))
+        if score > top[0]:
+            top = (score, clear, v)
+    _, exit_gap, way = top
+
+    whole, broken = np.zeros((len(name), 3)), np.zeros((len(name), 3))
+    whole[frag], whole[leaving] = before, lg
+    broken[frag], broken[leaving] = after, lg + (after - before)[c3p]
+
+    def between(x, y):
+        return round(float(np.linalg.norm(np.asarray(x) - y, axis=-1).min()), 2)
+    return whole, broken, way, {
+        'atoms': len(name), 'fragment_atoms': len(frag), 'leaving_atoms': len(leaving),
+        'ring_bond_whole_A': between(before[c8], before[n5]), 'ring_bond_cut_A': between(after[c8], after[n5]),
+        'C8_to_S70_whole_A': between(before[c8], og), 'C8_to_S70_as_fitted_A': between(raw[c8], og),
+        'C8_to_S70_cut_A': between(after[c8], og),
+        'distances_max_error_A': round(float(np.abs(kept - target).max()), 3),
+        'whole_to_tem1_A': between(whole[:, None], other[None]),
+        'fragment_to_tem1_cut_A': between(after[:, None], other[None]),
+        'leaving_gap_A': round(float(gap), 2), 'exit_gap_A': round(float(exit_gap), 2)}
+
+
+def bond_steps(edges, count, sources):
+    """How many bonds each atom is from the nearest of `sources`, scaled to 0-1: the order the lime spreads in."""
+    d = np.full(count, np.inf)
+    d[list(sources)] = 0
+    for _ in range(count):
+        for a, b in edges:
+            d[a], d[b] = min(d[a], d[b] + 1), min(d[b], d[a] + 1)
+    return d / d.max()
+
+
+def breaking_bond(p0, p1, radius, u, rings=7, sides=16, before=None, after=None):
+    """A bond as two half-tubes that neck in the middle and draw back to their atoms as `u` goes from 0 (whole)
+    to 1 (gone). With `before` and `after`, the chain's neighbours on either side, it curves as the chain does
+    (Catmull-Rom). Returns the vertices; breaking_bond_faces() gives the faces, which never change."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    neck, back = np.clip(u / 0.55, 0, 1), np.clip((u - 0.55) / 0.45, 0, 1)
+    axis = _unit(p1 - p0)
+    a = _unit(np.cross(axis, np.eye(3)[np.abs(axis).argmin()]))
+    b = np.cross(axis, a)
+    th = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    ring = np.cos(th)[:, None] * a + np.sin(th)[:, None] * b
+    s = np.linspace(0, 1, rings)
+    r = radius * (1 - neck * s ** 2) * np.sqrt(1 - back)
+    along = (0.5 * s * (1 - back))[:, None]
+    if before is None:
+        halves = (p0 + (p1 - p0) * along, p1 + (p0 - p1) * along)
+        return np.vstack([c + ring * k for half in halves for c, k in zip(half, r)])
+    m0, m1 = 0.5 * (p1 - np.asarray(before, float)), 0.5 * (np.asarray(after, float) - p0)
+    out = []
+    for t in (along, 1 - along):
+        centre = ((2 * t ** 3 - 3 * t ** 2 + 1) * p0 + (t ** 3 - 2 * t ** 2 + t) * m0
+                  + (3 * t ** 2 - 2 * t ** 3) * p1 + (t ** 3 - t ** 2) * m1)
+        slope = ((6 * t ** 2 - 6 * t) * (p0 - p1) + (3 * t ** 2 - 4 * t + 1) * m0 + (3 * t ** 2 - 2 * t) * m1)
+        for c, d, k in zip(centre, slope, r):
+            turn = _rotation_between(axis, _unit(d))
+            out.append(c + ring @ turn.T * k)
+    return np.vstack(out)
+
+
+def breaking_bond_faces(rings=7, sides=16):
+    faces = []
+    for half in range(2):
+        o = half * rings * sides
+        for i in range(rings - 1):
+            for j in range(sides):
+                k = (j + 1) % sides
+                quad = (o + i * sides + j, o + i * sides + k, o + (i + 1) * sides + k, o + (i + 1) * sides + j)
+                faces.append(quad if half == 0 else quad[::-1])
+    return faces
 
 
 # ----------------------------------------------------------------------------- the drawn parts

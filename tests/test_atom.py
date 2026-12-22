@@ -13,9 +13,10 @@ from molanim import structure as St  # noqa: E402
 
 PDB = ROOT / 'assets' / 'pdb'
 PROJECT = ROOT / 'projects' / 'atom'
-WANTED = (f'{Ch.MB_PDB}.cif', f'{Ch.TEM_PDB}.cif', f'{Ch.ACYL_PDB}.cif')
+WANTED = (f'{Ch.MB_PDB}.cif', f'{Ch.TEM_PDB}.cif', f'{Ch.ACYL_PDB}.cif', f'{Ch.CUT_PDB}.cif')
 needs_pdb = pytest.mark.skipif(not all((PDB / f).exists() for f in WANTED),
-                               reason=f'run: python pipeline.py pdb {Ch.MB_PDB} {Ch.TEM_PDB} {Ch.ACYL_PDB}')
+                               reason=f'run: python pipeline.py pdb {Ch.MB_PDB} {Ch.TEM_PDB} {Ch.ACYL_PDB} '
+                                      f'{Ch.CUT_PDB}')
 needs_model = pytest.mark.skipif(not (PROJECT / Ch.MODEL_PDB).exists(),
                                  reason='the requester\'s Boltz-2 model is not in sources/models/')
 
@@ -206,35 +207,99 @@ def test_max_bond_strain_measures_the_worst_bond():
     assert Ch.max_bond_strain(xyz, np.ones((3, 3)), np.zeros((0, 2), int)) == 0.0
 
 
-@needs_pdb
-def test_the_deposited_ligand_is_the_cleaved_state(parts):
-    _, _, host, acyl = parts
-    pnm = St.select(acyl, acyl['resn'] == Ch.SUBSTRATE)
-    names = list(pnm['name'])
-    c7, n4 = pnm['xyz'][names.index('C7')], pnm['xyz'][names.index('N4')]
-    og = acyl['xyz'][(acyl['resi'] == Ch.NUCLEOPHILE) & (acyl['name'] == 'OG')][0]
-    # The ring is open (an amide C-N is ~1.4 A) and C7 is covalently joined to the nucleophile.
-    assert np.linalg.norm(c7 - n4) > 2.0
-    assert np.linalg.norm(c7 - og) < 1.7
+@pytest.fixture(scope='module')
+def centa():
+    return Ch.read_sdf(PROJECT / Ch.CENTA_SDF)
+
+
+@pytest.fixture(scope='module')
+def cut(parts):
+    """2ZQ9's acyl fragment carried onto 1BTL: (fragment table, {name: xyz} on 1BTL, fit report)."""
+    _, _, host, _ = parts
+    t, _ = St.read_mmcif(PDB / f'{Ch.CUT_PDB}.cif')
+    t = St.first_conformer(t)
+    protein = St.select(t, np.isin(t['resn'], list(Ch.AA3)))
+    T, report = Ch.fit_by_number(Ch.ca_map(protein), Ch.ca_map(host))
+    ligand = St.select(t, t['resn'] == Ch.CUT_LIGAND)
+    return ligand, dict(zip(ligand['name'], St.transform(ligand['xyz'], T))), report
+
+
+@pytest.fixture(scope='module')
+def states(parts, centa, cut):
+    _, _, host, _ = parts
+    og = host['xyz'][(host['resi'] == Ch.NUCLEOPHILE) & (host['name'] == 'OG')][0]
+    return og, Ch.centa_states(centa, cut[1], og, host['xyz'], [1.0, 0.0, 0.0])
+
+
+def test_centa_is_the_whole_molecule_and_splits_at_two_bonds(centa):
+    assert sorted(centa['element']) == sorted('C' * 21 + 'N' * 3 + 'O' * 8 + 'S' * 3)     # C21H17N3O8S3
+    assert len(Ch.FRAGMENT) == 22 and len(Ch.LEAVING) == 13
+    bonds = {frozenset((str(centa['name'][a]), str(centa['name'][b]))) for a, b in centa['edges']}
+    crossing = [b for b in bonds if len(b & set(Ch.LEAVING)) == 1]
+    assert crossing == [frozenset(Ch.RELEASE_BOND)]          # one bond holds the leaving group on
+    assert frozenset(Ch.RING_BOND) in bonds
 
 
 @needs_pdb
-def test_intact_lactam_closes_the_ring_and_lifts_it_off_the_nucleophile(parts):
-    _, _, host, acyl = parts
-    pnm = St.select(acyl, acyl['resn'] == Ch.SUBSTRATE)
-    core = St.select(pnm, ~np.isin(pnm['name'], Ch.BENZYL))
-    edges = St.bonds(core, core['xyz'])
-    og = acyl['xyz'][(acyl['resi'] == Ch.NUCLEOPHILE) & (acyl['name'] == 'OG')][0]
-    intact, report = Ch.intact_lactam(core['name'], core['xyz'], edges, og)
-    assert report['ring_bond_before_A'] > 2.0
-    assert abs(report['ring_bond_after_A'] - Ch.LACTAM_BOND_A) < 0.15
-    assert abs(report['nucleophile_after_A'] - Ch.MICHAELIS_LIFT_A) < 1e-6
-    # The rest of the molecule is the deposited one: the reconstruction is local to the ring.
-    assert report['other_distances_max_change_A'] < 0.25
-    assert np.linalg.norm(core['xyz'] - intact, axis=1).max() < 3.0
-    # The benzyl side chain really is gone, and the fused core is what is left.
-    assert set(Ch.BENZYL).isdisjoint(set(core['name']))
-    assert {'C7', 'N4', 'C5', 'C6', 'S1'} <= set(core['name'])
+def test_the_deposited_fragment_is_centa_with_only_the_ring_bond_cut(centa, cut):
+    ligand, _, report = cut
+    assert set(ligand['name']) == set(Ch.FRAGMENT)
+    found = {frozenset((str(ligand['name'][a]), str(ligand['name'][b]))) for a, b in St.bonds(ligand, ligand['xyz'])}
+    want = {frozenset((str(centa['name'][a]), str(centa['name'][b]))) for a, b in centa['edges']}
+    want = {b for b in want if b <= set(Ch.FRAGMENT)}
+    assert want - found == {frozenset(Ch.RING_BOND)} and not found - want
+    assert report['overlaid'] >= 190 and report['rmsd_A'] < 1.1
+
+
+@needs_pdb
+def test_centa_states_run_from_a_whole_molecule_to_the_deposited_cut_one(centa, cut, states):
+    og, (whole, broken, way, report) = states
+    assert abs(report['ring_bond_whole_A'] - 1.36) < 0.05 and report['ring_bond_cut_A'] > 2.3
+    assert report['C8_to_S70_whole_A'] == pytest.approx(Ch.MICHAELIS_LIFT_A, abs=0.01)
+    assert report['C8_to_S70_cut_A'] == pytest.approx(Ch.ESTER_A, abs=0.01)
+    a, b = centa['edges'].T
+    error = np.linalg.norm(whole[a] - whole[b], axis=1) - np.linalg.norm(centa['xyz'][a] - centa['xyz'][b], axis=1)
+    assert np.abs(error).max() < 0.1                          # every bond of the whole molecule is CENTA's
+    # The cut fragment is the crystal's own shape, moved as one piece and not far.
+    at = {str(k): i for i, k in enumerate(centa['name'])}
+    moved = np.array([broken[at[k]] - cut[1][k] for k in Ch.FRAGMENT])
+    assert np.allclose(moved, moved[0]) and np.linalg.norm(moved[0]) < 0.6
+    assert np.isclose(np.linalg.norm(way), 1.0)
+
+
+@needs_pdb
+def test_centa_fits_the_site_and_the_leaving_group_has_a_way_out(states):
+    report = states[1][3]
+    assert report['whole_to_tem1_A'] > 2.6
+    assert report['fragment_to_tem1_cut_A'] > 2.4
+    assert report['leaving_gap_A'] > 3.0 and report['exit_gap_A'] > 3.0
+
+
+def test_bond_steps_counts_outward_from_the_cut():
+    d = Ch.bond_steps([(0, 1), (1, 2), (2, 3), (3, 4)], 5, [0, 1])
+    assert np.allclose(d, [0, 0, 1 / 3, 2 / 3, 1])
+
+
+def test_breaking_bond_goes_from_a_whole_stick_to_nothing():
+    p0, p1 = np.zeros(3), np.array([0.0, 0, 2.0])
+    radii = {u: np.linalg.norm(Ch.breaking_bond(p0, p1, 0.13, u)[:, :2], axis=1) for u in (0.0, 0.55, 1.0)}
+    assert np.allclose(radii[0.0], 0.13)
+    assert radii[0.55].max() == pytest.approx(0.13) and radii[0.55].min() < 1e-9      # necked through
+    assert radii[1.0].max() < 1e-6
+    whole = Ch.breaking_bond(p0, p1, 0.13, 0.0)
+    assert np.isclose(whole[:, 2].min(), 0) and np.isclose(whole[:, 2].max(), 2)
+    assert max(max(f) for f in Ch.breaking_bond_faces()) == len(whole) - 1
+
+
+def test_a_curved_link_joins_its_atoms_and_meets_in_the_middle():
+    chain = np.array([[0.0, 0, 0], [3.0, 2, 0], [6.0, 2, 0], [9.0, 0, 0]])
+    v = Ch.breaking_bond(chain[1], chain[2], 0.3, 0.0, rings=12, before=chain[0], after=chain[3])
+    centres = v.reshape(24, 16, 3).mean(1)
+    assert np.allclose(centres[0], chain[1]) and np.allclose(centres[12], chain[2])
+    assert np.allclose(centres[11], centres[23])              # the two halves meet: the loop is closed
+    assert centres[11][1] > 2.0                               # and it bows as the chain does
+    gone = Ch.breaking_bond(chain[1], chain[2], 0.3, 1.0, rings=12, before=chain[0], after=chain[3])
+    assert np.linalg.norm(gone.reshape(24, 16, 3) - gone.reshape(24, 16, 3).mean(1)[:, None], axis=2).max() < 1e-6
 
 
 # --- the drawn parts
